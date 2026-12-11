@@ -33,8 +33,8 @@ import { gitBranchFeature } from './features/git-branch/index'
 import { compactContextFeature } from './features/compact-context/index'
 import { bindCompactRunner, createCompactRunner } from './features/compact-context/runner'
 import { compactContextSettings } from './features/compact-context/settings'
-import { tokenUsageFeature } from './features/token-usage/index'
-import { tokenUsageSettings } from './features/token-usage/settings'
+import { composerResizeFeature } from './features/composer-resize/index'
+import { composerResizeSettings } from './features/composer-resize/settings'
 import {
   TASK_NOTIFY_NS,
   TaskNotifyOverlay,
@@ -42,6 +42,7 @@ import {
   taskNotify,
 } from './features/task-notify/index'
 import { taskNotifySettings } from './features/task-notify/settings'
+import { retryGuardSettings } from './features/retry-guard/settings'
 import { installStyles } from './lib/dom'
 import { PALETTE_STYLES } from './lib/palette'
 import {
@@ -98,15 +99,22 @@ export const CONTROLS: readonly ControlDescriptor[] = [gitBranchFeature]
 /** 输入框工具行右侧控件清单（模型选择与发送按钮之间）。 */
 export const RIGHT_CONTROLS: readonly RightControlDescriptor[] = [compactContextFeature]
 
-/** 输入框上方整行插槽清单（会话内容末尾的读数，紧贴输入框）。 */
-export const DOCKS: readonly DockDescriptor[] = [tokenUsageFeature]
+/**
+ * 输入框上方整行插槽清单（会话内容末尾，紧贴输入框）。
+ *
+ * 目前只有高度把手：它紧贴输入框卡片的上沿，看上去就是卡片自己的一部分。
+ * 官方的统计胶囊（`conversation.composer.dock`）已经在输入框下方给出
+ * 轮次、速度、token 总量、缓存命中与上下文占比，这里不再重复一行读数。
+ */
+export const DOCKS: readonly DockDescriptor[] = [composerResizeFeature]
 
 /** 「功能集」设置页里的功能面板清单（按 order 升序渲染）。 */
 export const SETTINGS: readonly SettingsItemDescriptor[] = [
   recentTasksSettings,
   compactContextSettings,
-  tokenUsageSettings,
+  composerResizeSettings,
   taskNotifySettings,
+  retryGuardSettings,
 ]
 
 /** 一个功能贡献给总控的资源：字典与可选样式。 */
@@ -217,8 +225,8 @@ export function apply(ctx: ClientContext): void {
     )
   }
 
-  // 输入框上方整行插槽（会话内容末尾）：用量状态条挂在这里。
-  // 这个插槽同样没有 inject 契约，组件只靠标准 props（投影 + Chat 快照）读数据。
+  // 输入框上方整行插槽（会话内容末尾）：高度把手挂在这里。
+  // 这个插槽没有 inject 契约，组件只靠标准 props 读数据。
   for (const dock of enabledOf(DOCKS)) {
     ctx.effect(
       () =>
@@ -539,4 +547,9 @@ export { buildSidebarGroups } from './shell/tree'
 export { recentAcrossProjects }
 export { createTaskNotifyEngine }
 export { createCompactRunner }
-export { stageReading, formatSeconds } from './features/token-usage/metrics'
+export { seedRetryGuardPrefs } from './features/retry-guard/settings'
+export {
+  clampComposerHeight,
+  composerHeightMax,
+  COMPOSER_HEIGHT_MIN,
+} from './features/composer-resize/height'

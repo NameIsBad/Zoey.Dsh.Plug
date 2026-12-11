@@ -155,7 +155,7 @@ const ctx = {
 plugin.apply(ctx)
 
 check(
-  'registers the sidebar occupant, the settings page, its icon, both composer controls, and the notice overlay',
+  'registers the sidebar occupant, the settings page, its icon, both composer controls, the height dock, and the notice overlay',
   registrations.length === 8,
   String(registrations.length),
 )
@@ -207,160 +207,118 @@ check(
   JSON.stringify(belowThreshold === null ? null : belowThreshold.children[0].props),
 )
 
-// 用量状态条：会话内容末尾（输入框正上方）的实时读数。
-const usageEntry = registrations.find(
-  (entry) => entry.options.name === 'conversation.input.dock' && entry.options.id === 'token-usage',
+// 输入框高度把手：默认关闭；打开后渲染一条 role="separator" 的把手，并自带键盘调整。
+const resizeEntry = registrations.find(
+  (entry) => entry.options.name === 'conversation.input.dock' && entry.options.id === 'composer-resize',
 )
 check(
-  'the usage bar occupies conversation.input.dock with its own id',
-  usageEntry !== undefined && typeof usageEntry.component === 'function',
-  JSON.stringify(usageEntry === undefined ? null : usageEntry.options),
+  'the height handle occupies conversation.input.dock with its own id',
+  resizeEntry !== undefined && typeof resizeEntry.component === 'function',
+  JSON.stringify(resizeEntry === undefined ? null : resizeEntry.options),
 )
-const usageDict = dictionaries.get('feature-hub.token-usage')
-const tUsage = (key, params) => {
-  const text = usageDict === undefined ? key : (usageDict.zh[key] ?? key)
+check(
+  'the height handle is the only entry above the composer card',
+  registrations.filter((entry) => entry.options.name === 'conversation.input.dock').length === 1,
+  JSON.stringify(registrations.map((entry) => entry.options.name)),
+)
+const resizeDict = dictionaries.get('feature-hub.composer-resize')
+const tResize = (key, params) => {
+  const text = resizeDict === undefined ? key : (resizeDict.zh[key] ?? key)
   return String(text).replace(/\{(\w+)\}/g, (match, name) =>
     params !== undefined && name in params ? String(params[name]) : match,
   )
 }
-const NOW = 1_800_000_000_000
-const renderUsage = (overrides) => {
-  const options = overrides === undefined ? {} : overrides
-  return usageEntry.component({
+const renderResize = () =>
+  resizeEntry.component({
     sessionId: 's-1',
-    t: tUsage,
-    useSessions: (selector) =>
-      selector({ byId: { 's-1': { id: 's-1', running: options.running === true } } }),
+    t: tResize,
+    useSessions: (selector) => selector({ byId: {} }),
     useWorkspaces: () => undefined,
-    useProjection: (key) => (options.projections === undefined ? undefined : options.projections[key]),
-    useChat: (selector) =>
-      selector({
-        legacy: {
-          nodes: options.nodes === undefined ? [] : options.nodes,
-          turnTimings: options.turnTimings === undefined ? new Map() : options.turnTimings,
-        },
-      }),
+    useProjection: () => undefined,
+    useChat: (selector) => selector({ legacy: { nodes: [], turnTimings: new Map() } }),
   })
-}
-sandbox.window.localStorage.getItem = () => null
-const emptyUsage = renderUsage()
+check('the height handle is off by default', renderResize() === null, JSON.stringify(renderResize()))
+sandbox.window.localStorage.getItem = () => JSON.stringify({ enabled: true, height: 240 })
+const handleTree = renderResize()
+const grip = handleTree === null ? null : handleTree.children[0]
 check(
-  'the usage bar renders nothing before any accounting exists',
-  emptyUsage === null,
-  JSON.stringify(emptyUsage),
-)
-
-const fullUsage = renderUsage({
-  projections: {
-    tokenUsage: {
-      uncachedInputTokens: 1_000,
-      outputTokens: 2_000,
-      cacheReadTokens: 3_000,
-      cacheWriteTokens: 0,
-    },
-    contextPressure: { projectedTokens: 30_000, contextWindow: 100_000 },
-  },
-  nodes: [
-    {
-      kind: 'assistant',
-      turn: 2,
-      time: NOW,
-      usage: { outputTokens: 100 },
-      timing: { stepStartTime: NOW - 2_000, firstTokenTime: NOW - 1_000, completedTime: NOW },
-    },
-  ],
-  turnTimings: new Map([[2, { startTime: NOW - 5_000, endTime: NOW }]]),
-})
-const metricIds = (element) =>
-  element === null
-    ? []
-    : element.children
-        .filter((child) => child.props !== undefined && child.props.reading !== undefined)
-        .map((child) => child.props.reading.key)
-check(
-  'the usage bar shows tokens, speed, first token, elapsed, and context by default',
-  metricIds(fullUsage).join(',') === 'tokens,speed,ttft,elapsed,context',
-  JSON.stringify(metricIds(fullUsage)),
-)
-const valueOf = (key) => {
-  const item = fullUsage.children.find(
-    (child) =>
-      child.props !== undefined && child.props.reading !== undefined && child.props.reading.key === key,
-  )
-  return item === undefined ? undefined : item.props.reading.value
-}
-check(
-  'consumed tokens sum the three prompt buckets and output',
-  valueOf('tokens') === '6K',
-  String(valueOf('tokens')),
-)
-check('turn speed excludes the first-token wait', valueOf('speed') === '100', String(valueOf('speed')))
-check(
-  'first-token latency comes from the recorded step timing',
-  valueOf('ttft') === '1s',
-  String(valueOf('ttft')),
-)
-check('elapsed time comes from the turn boundaries', valueOf('elapsed') === '5s', String(valueOf('elapsed')))
-check('context occupancy matches the composer ring', valueOf('context') === '30%', String(valueOf('context')))
-
-// 时长按量级换写法：一轮跑十几分钟时 `945s` 不好读，必须写成 `15m45s`。
-check(
-  'long turns read as minutes and seconds',
-  plugin.formatSeconds(945_000) === '15m45s',
-  plugin.formatSeconds(945_000),
+  'the enabled handle is a keyboard-resizable separator carrying the current height',
+  grip !== null &&
+    grip !== undefined &&
+    grip.props.role === 'separator' &&
+    grip.props['aria-orientation'] === 'horizontal' &&
+    grip.props['aria-valuenow'] === 240 &&
+    typeof grip.props.onPointerDown === 'function' &&
+    typeof grip.props.onKeyDown === 'function' &&
+    typeof grip.props.onDoubleClick === 'function',
+  JSON.stringify(grip === null || grip === undefined ? null : grip.props),
 )
 check(
-  'very long turns read as hours and minutes',
-  plugin.formatSeconds(3_780_000) === '1h03m',
-  plugin.formatSeconds(3_780_000),
-)
-check('short waits keep one decimal', plugin.formatSeconds(1_500) === '1.5s', plugin.formatSeconds(1_500))
-
-// 偏好：关掉某项后那一段必须真的消失（设置面板写的就是这份值）。
-sandbox.window.localStorage.getItem = () =>
-  JSON.stringify({ showSpeed: false, showContext: false, exactTokens: true })
-const partial = renderUsage({
-  projections: {
-    tokenUsage: {
-      uncachedInputTokens: 1_000,
-      outputTokens: 2_000,
-      cacheReadTokens: 3_000,
-      cacheWriteTokens: 0,
-    },
-    contextPressure: { projectedTokens: 30_000, contextWindow: 100_000 },
-  },
-})
-const partialIds = metricIds(partial)
-check(
-  'turning a metric off removes only that reading',
-  partialIds.join(',') === 'tokens',
-  JSON.stringify(partialIds),
-)
-check(
-  'exactTokens switches the count to grouped digits',
-  partial !== null &&
-    partial.children.some(
+  'the handle shows its height only while dragging or focused',
+  grip !== null &&
+    grip !== undefined &&
+    grip.props['data-active'] === 'false' &&
+    grip.children.filter(
       (child) =>
+        child !== null &&
+        child !== undefined &&
         child.props !== undefined &&
-        child.props.reading !== undefined &&
-        child.props.reading.value === '6,000',
-    ),
-  partial === null ? 'null' : JSON.stringify(partial.children.map((child) => child.props)),
+        child.props.className === 'fh-cr-readout',
+    ).length === 0,
+  JSON.stringify(grip === null || grip === undefined ? null : grip.children),
 )
-sandbox.window.localStorage.getItem = () => JSON.stringify({ enabled: false })
-check('the master switch hides the whole bar', renderUsage() === null)
 sandbox.window.localStorage.getItem = () => null
-
-// 纯计算：导出给自检，保证「没有数据就不编数字」的口径不被改坏。
-check('exports the usage projections', typeof plugin.stageReading === 'function')
-const idleStage = plugin.stageReading([], new Map(), false, NOW)
 check(
-  'an empty window yields no invented readings',
-  idleStage.speedTps === null &&
-    idleStage.ttftMs === null &&
-    idleStage.elapsedMs === null &&
-    idleStage.turn === null,
-  JSON.stringify(idleStage),
+  'the height rules hook the host seat and draft attributes, not hashed class names',
+  styleElements.some(
+    (element) =>
+      element.textContent.includes('[data-composer-seat][data-fh-composer-height]') &&
+      element.textContent.includes('--dsh-composer-text-max-height') &&
+      element.textContent.includes('[data-composer-input]'),
+  ),
+)
+// 把手平时必须看不见（用户反馈：静止时那条横线在界面里太抢眼），
+// 只在悬停输入框 / 悬停把手 / 键盘聚焦 / 拖动中淡入。
+const resizeSheet = styleElements.find((element) => element.textContent.includes('.fh-cr-bar'))
+check(
+  'the handle takes no layout space: zero height, negative stack gap, absolute grip',
+  resizeSheet !== undefined &&
+    /\.fh-cr \{[^}]*height: 0;/.test(resizeSheet.textContent) &&
+    resizeSheet.textContent.includes('var(--dsh-composer-stack-gap, 6px)') &&
+    /\.fh-cr-grip \{[^}]*position: absolute;/.test(resizeSheet.textContent),
+  resizeSheet === undefined ? 'no stylesheet' : 'missing zero-space rules',
+)
+check(
+  'the handle bar stays invisible until the composer is hovered, focused, or dragged',
+  resizeSheet !== undefined &&
+    /\.fh-cr-bar \{[^}]*opacity: 0;/.test(resizeSheet.textContent) &&
+    resizeSheet.textContent.includes(':has([data-composer-card]:hover) .fh-cr-bar') &&
+    resizeSheet.textContent.includes('.fh-cr-grip:focus-visible .fh-cr-bar') &&
+    resizeSheet.textContent.includes(".fh-cr-grip[data-active='true'] .fh-cr-bar"),
+  resizeSheet === undefined ? 'no stylesheet' : 'missing reveal/hide rules',
+)
+
+// 纯计算：高度区间。下限对齐宿主停靠态的一行，上限跟着视口走。
+check(
+  'the height never drops below the composer floor',
+  plugin.clampComposerHeight(10) === 36,
+  String(plugin.clampComposerHeight(10)),
+)
+check(
+  'the height never exceeds 70% of the viewport',
+  plugin.clampComposerHeight(9_999, 1_000) === 700,
+  String(plugin.clampComposerHeight(9_999, 1_000)),
+)
+check(
+  'a non-numeric height falls back to the floor instead of writing NaN',
+  plugin.clampComposerHeight(Number.NaN) === 36 &&
+    plugin.clampComposerHeight(Number.POSITIVE_INFINITY) === 36,
+  String(plugin.clampComposerHeight(Number.NaN)),
+)
+check(
+  'the cap stays draggable in a very short window',
+  plugin.composerHeightMax(120) === 240 && plugin.composerHeightMax() === 560,
+  JSON.stringify([plugin.composerHeightMax(120), plugin.composerHeightMax()]),
 )
 
 // 压缩按钮的执行通道：必须直接问宿主命令注册表要 /compact，而不经过输入框；
@@ -476,7 +434,8 @@ const settingsInjected = settingsEntry === undefined ? {} : settingsEntry.option
 const panels = Array.isArray(settingsInjected.panels) ? settingsInjected.panels : []
 check(
   'the settings page assembles one panel per feature',
-  panels.map((panel) => panel.id).join(',') === 'recent-tasks,compact-context,token-usage,task-notify',
+  panels.map((panel) => panel.id).join(',') ===
+    'recent-tasks,compact-context,composer-resize,task-notify,retry-guard',
   JSON.stringify(panels.map((panel) => panel.id)),
 )
 check(
@@ -494,9 +453,15 @@ check(
   panels.every((panel) => typeof panel.icon === 'function' && typeof panel.tone === 'string'),
   JSON.stringify(panels.map((panel) => [panel.id, panel.tone])),
 )
+const retryPanel = panels.find((panel) => panel.id === 'retry-guard')
+check(
+  'retry-guard is a violet card with its own icon',
+  retryPanel !== undefined && retryPanel.tone === 'violet' && typeof retryPanel.icon === 'function',
+  JSON.stringify(retryPanel === undefined ? null : retryPanel.tone),
+)
 check(
   'settings panel titles resolve from feature dictionaries',
-  panels.length === 4 && panels[0].t('settings.title') === '最近任务',
+  panels.length === 5 && panels[0].t('settings.title') === '最近任务',
   panels.length === 0 ? 'no panels' : String(panels[0].t('settings.title')),
 )
 
@@ -519,6 +484,29 @@ function collectByClass(node, className, out = []) {
   return out
 }
 
+/**
+ * Expand function components until only host elements remain.
+ *
+ * `h` keeps a custom component as `{ type: fn, props }`; the stubbed hooks make
+ * calling it safe outside React, which is what lets this check see the classes
+ * inside `lib/settings-controls.tsx` (inputs, steppers) instead of stopping at
+ * the wrapper element.
+ */
+function renderDeep(node, depth = 0) {
+  if (depth > 20 || node === null || node === undefined) return node
+  // React 会把嵌套的子元素数组摊平；`h` 的替身不摊，自检这里补上，否则拿到的
+  // 是整个数组当「一个子元素」。
+  if (Array.isArray(node)) return node.flat(Infinity).map((child) => renderDeep(child, depth))
+  if (typeof node !== 'object') return node
+  if (typeof node.type === 'function') {
+    return renderDeep(node.type({ ...node.props, children: node.children }), depth + 1)
+  }
+  return {
+    ...node,
+    children: (node.children || []).flat(Infinity).map((child) => renderDeep(child, depth)),
+  }
+}
+
 // The settings page groups features into tabs: one tab per feature, one panel
 // per feature, and only the remembered (here: the first) tab's panel visible.
 const settingsTree =
@@ -527,7 +515,7 @@ const settingsTree =
     : settingsEntry.component({ t: ctx.locale.bind('feature-hub.settings'), panels })
 const tabNodes = collectByClass(settingsTree, 'fh-set-tab')
 const panelNodes = collectByClass(settingsTree, 'fh-set-panel')
-check('settings page renders one tab per feature', tabNodes.length === 4, String(tabNodes.length))
+check('settings page renders one tab per feature', tabNodes.length === 5, String(tabNodes.length))
 check(
   'each tab carries its feature tone and accessible tab state',
   tabNodes.every(
@@ -540,10 +528,10 @@ check(
 )
 check(
   'only the first tab is selected and only its panel is shown',
-  tabNodes.length === 4 &&
+  tabNodes.length === 5 &&
     tabNodes[0].props['aria-selected'] === true &&
     tabNodes.slice(1).every((node) => node.props['aria-selected'] === false) &&
-    panelNodes.length === 4 &&
+    panelNodes.length === 5 &&
     panelNodes[0].props.hidden === false &&
     panelNodes.slice(1).every((node) => node.props.hidden === true),
   JSON.stringify(panelNodes.map((node) => node.props.hidden)),
@@ -557,6 +545,108 @@ check(
   ),
   JSON.stringify(panelNodes.map((node) => [node.props.id, node.props['aria-labelledby']])),
 )
+
+// 失败重试卡片：正常路径要等 effect 从 Host 读取，Node 里没有 effect，于是用
+// 自检入口塞一份配置，把「已经有规则」的整张卡片真的渲染一遍。
+check('exports the retry-card seed', typeof plugin.seedRetryGuardPrefs === 'function')
+plugin.seedRetryGuardPrefs({
+  enabled: true,
+  rules: [
+    {
+      id: 'concurrency-limit',
+      enabled: true,
+      code: 'PI_AI_ERROR',
+      match: 'concurrency limit',
+      maxRetries: 6,
+      initialDelayMs: 5000,
+      maxDelayMs: 120000,
+      jitterRatio: 0.2,
+    },
+  ],
+})
+const guardPanel = panels.find((panel) => panel.id === 'retry-guard')
+const guardTree =
+  guardPanel === undefined
+    ? null
+    : renderDeep(guardPanel.component({ t: ctx.locale.bind('feature-hub.retry-guard') }))
+const guardRules = collectByClass(guardTree, 'fh-rg-rule')
+check('retry card renders one bounded block per rule', guardRules.length === 1, String(guardRules.length))
+const guardSelects = collectByClass(guardTree, 'fh-set-select')
+const codeSelect = guardSelects.find((node) => node.props['aria-label'] === '失败码')
+const matchSelect = guardSelects.find((node) => node.props['aria-label'] === '错误文案包含')
+check(
+  'both rule fields render as dropdowns carrying the configured values',
+  guardSelects.length === 2 &&
+    codeSelect !== undefined &&
+    codeSelect.props.value === 'PI_AI_ERROR' &&
+    matchSelect !== undefined &&
+    matchSelect.props.value === 'concurrency limit',
+  JSON.stringify(guardSelects.map((node) => node.props.value)),
+)
+check(
+  'the code dropdown lists every preset plus any/custom entries',
+  codeSelect !== undefined &&
+    codeSelect.children.length === 8 &&
+    codeSelect.children.some((option) => option.props.value === 'PI_AI_ERROR') &&
+    codeSelect.children.some((option) => option.props.value === ''),
+  JSON.stringify(codeSelect === undefined ? null : codeSelect.children.map((option) => option.props.value)),
+)
+check(
+  'the rule exposes three steppers for attempts and waits',
+  collectByClass(guardTree, 'fh-set-stepper').length === 3,
+  String(collectByClass(guardTree, 'fh-set-stepper').length),
+)
+check(
+  'the empty retry log says so instead of rendering a blank list',
+  collectByClass(guardTree, 'fh-rg-events').length === 0 &&
+    collectByClass(guardTree, 'fh-rg-empty').length >= 1,
+)
+
+// 手输过的码不在下拉里：卡片应该退回输入框，而不是让下拉显示成别的选项。
+plugin.seedRetryGuardPrefs({
+  enabled: true,
+  rules: [
+    {
+      id: 'custom',
+      enabled: true,
+      code: 'HTTP_503',
+      match: 'upstream connect error',
+      maxRetries: 2,
+      initialDelayMs: 1000,
+      maxDelayMs: 4000,
+      jitterRatio: 0,
+    },
+  ],
+})
+const customTree = renderDeep(guardPanel.component({ t: ctx.locale.bind('feature-hub.retry-guard') }))
+const customInputs = collectByClass(customTree, 'fh-set-input')
+check(
+  'an unknown code falls back to the custom input',
+  collectByClass(customTree, 'fh-set-select').length === 0 &&
+    customInputs.some((node) => node.props['aria-label'] === '失败码' && node.props.value === 'HTTP_503') &&
+    customInputs.some(
+      (node) => node.props['aria-label'] === '错误文案包含' && node.props.value === 'upstream connect error',
+    ),
+  JSON.stringify(customInputs.map((node) => [node.props['aria-label'], node.props.value])),
+)
+// 输入框高度卡片：一行读数（自动 / 固定）、一个步进器、一个「恢复自动」按钮。
+const resizePanel = panels.find((panel) => panel.id === 'composer-resize')
+const resizeTree =
+  resizePanel === undefined
+    ? null
+    : renderDeep(resizePanel.component({ t: ctx.locale.bind('feature-hub.composer-resize') }))
+const resizeState = collectByClass(resizeTree, 'fh-cr-state')
+check(
+  'the height card starts on automatic and still offers a stepper plus a reset',
+  resizePanel !== undefined &&
+    resizePanel.tone === 'blue' &&
+    collectByClass(resizeTree, 'fh-set-stepper').length === 1 &&
+    collectByClass(resizeTree, 'fh-set-button').length === 1 &&
+    resizeState.length === 1 &&
+    resizeState[0].children.join('') === '自动（随内容增长）',
+  JSON.stringify(resizeState.map((node) => node.children)),
+)
+
 const occupant = registrations.find((entry) => entry.options.name === 'sidebar.workspaces')
 check('occupant targets sidebar.workspaces', occupant !== undefined)
 check(
@@ -572,17 +662,18 @@ check(
 check('occupant uses the hub sidebar namespace', occupant.options.locale === 'feature-hub.sidebar')
 check(
   'every feature registers its dictionaries',
-  localeRegistrations.length === 7 &&
+  localeRegistrations.length === 8 &&
     localeRegistrations.some((entry) => entry.ns === 'feature-hub.sidebar') &&
     localeRegistrations.some((entry) => entry.ns === 'feature-hub.recent-tasks') &&
     localeRegistrations.some((entry) => entry.ns === 'feature-hub.settings') &&
     localeRegistrations.some((entry) => entry.ns === 'feature-hub.branch') &&
-    localeRegistrations.some((entry) => entry.ns === 'feature-hub.token-usage') &&
-    localeRegistrations.some((entry) => entry.ns === 'feature-hub.task-notify'),
+    localeRegistrations.some((entry) => entry.ns === 'feature-hub.composer-resize') &&
+    localeRegistrations.some((entry) => entry.ns === 'feature-hub.task-notify') &&
+    localeRegistrations.some((entry) => entry.ns === 'feature-hub.retry-guard'),
   JSON.stringify(localeRegistrations.map((entry) => entry.ns)),
 )
-check('every feature installs its stylesheet', styleElements.length === 8, String(styleElements.length))
-check('one effect per resource plus the registrations', effects.length === 24, String(effects.length))
+check('every feature installs its stylesheet', styleElements.length === 9, String(styleElements.length))
+check('one effect per resource plus the registrations', effects.length === 26, String(effects.length))
 check('shell component is a function', typeof occupant.component === 'function')
 
 const injected = occupant.options.inject()
@@ -718,6 +809,16 @@ check(
     typeof notifyDict.zh['toast.completed'] === 'string' &&
     typeof notifyDict.en['toast.completed'] === 'string',
 )
+const retryDict = dictionaries.get('feature-hub.retry-guard')
+check(
+  'retry-guard dictionaries cover both locales and the rule copy',
+  retryDict !== undefined &&
+    typeof retryDict.zh['settings.title'] === 'string' &&
+    typeof retryDict.en['settings.title'] === 'string' &&
+    typeof retryDict.zh['rule.match'] === 'string' &&
+    typeof retryDict.en['try.matched'] === 'string',
+  retryDict === undefined ? 'no dictionary' : String(Object.keys(retryDict.zh).length),
+)
 const statusListeners = new Set()
 let statusSnapshot = new Map()
 let errorListener = null
@@ -829,6 +930,90 @@ if (failedNotice !== undefined) {
 }
 notifyEngine.dispose()
 check('dispose clears the notice snapshot', notifyEngine.face.toasts().length === 0)
+
+// 提醒里显示的会话名：标题优先，取不到标题就退到项目名，绝不把会话 id 摆出来。
+let titleSnapshot = new Map([
+  ['id-1', { running: true }],
+  ['id-2', { running: true }],
+  ['id-3', { running: true }],
+])
+const titleListeners = new Set()
+const titleCtx = {
+  ...ctx,
+  get(name) {
+    if (name === 'sessions') {
+      return {
+        list: {
+          getSnapshot: () => ({
+            ids: ['id-1', 'id-2', 'id-3'],
+            byId: {
+              // 没有标题、展示名退化成 id，但目录还在。
+              'id-1': {
+                id: 'id-1',
+                displayTitle: 'id-1',
+                cwd: 'E:\\yx\\Lark\\EsonTech.TranslatorStudio',
+                running: true,
+              },
+              // 正常有标题的会话。
+              'id-2': { id: 'id-2', title: '重构前端', displayTitle: '重构前端', running: true },
+              // 连目录都没有：展示名里带 id，也不能拿去当通知标题。
+              'id-3': { id: 'id-3', displayTitle: '会话 id-3', running: true },
+            },
+            phase: 'ready',
+          }),
+        },
+      }
+    }
+    if (name === 'uiSession') {
+      return {
+        sessionStatus: {
+          getSnapshot: () => titleSnapshot,
+          subscribe(listener) {
+            titleListeners.add(listener)
+            return () => {
+              titleListeners.delete(listener)
+            }
+          },
+        },
+      }
+    }
+    if (name === 'remote')
+      return {
+        $on() {
+          return () => {}
+        },
+      }
+    return undefined
+  },
+  on() {
+    return () => {}
+  },
+}
+const titleEngine = plugin.createTaskNotifyEngine(titleCtx, (key) => key)
+titleSnapshot = new Map([
+  ['id-1', { running: false }],
+  ['id-2', { running: false }],
+  ['id-3', { running: false }],
+])
+for (const listener of titleListeners) listener()
+await settle()
+const noticeTitles = new Map(titleEngine.face.toasts().map((notice) => [notice.sessionId, notice.title]))
+check(
+  'a session without a title is named after its project',
+  noticeTitles.get('id-1') === 'EsonTech.TranslatorStudio',
+  JSON.stringify([...noticeTitles]),
+)
+check(
+  'a titled session keeps its title',
+  noticeTitles.get('id-2') === '重构前端',
+  JSON.stringify([...noticeTitles]),
+)
+check(
+  'an id-shaped display name never reaches the notice',
+  noticeTitles.get('id-3') === 'session.fallback',
+  JSON.stringify([...noticeTitles]),
+)
+titleEngine.dispose()
 
 check('artifact imports no Harness Client package', !/'@deepseek-ai\//.test(artifact))
 

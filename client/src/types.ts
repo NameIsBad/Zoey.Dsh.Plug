@@ -70,7 +70,7 @@ export interface RightControlDescriptor {
 
 /**
  * 输入框上方整行插槽（`conversation.input.dock`）的功能描述对象
- * （main.ts 的 DOCKS 清单元素）。会话内容末尾的读数就挂在这里。
+ * （main.ts 的 DOCKS 清单元素）。紧贴输入框卡片的控件（目前是高度把手）挂在这里。
  */
 export interface DockDescriptor {
   readonly id: string

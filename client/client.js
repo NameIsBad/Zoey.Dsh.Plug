@@ -30,6 +30,7 @@ var __toCommonJS = (mod) => __copyProps(__defProp({}, "__esModule", { value: tru
 // client/src/main.ts
 var main_exports = {};
 __export(main_exports, {
+  COMPOSER_HEIGHT_MIN: () => COMPOSER_HEIGHT_MIN,
   CONTROLS: () => CONTROLS,
   DOCKS: () => DOCKS,
   RIGHT_CONTROLS: () => RIGHT_CONTROLS,
@@ -37,12 +38,13 @@ __export(main_exports, {
   SETTINGS: () => SETTINGS,
   apply: () => apply,
   buildSidebarGroups: () => buildSidebarGroups,
+  clampComposerHeight: () => clampComposerHeight,
+  composerHeightMax: () => composerHeightMax,
   createCompactRunner: () => createCompactRunner,
   createTaskNotifyEngine: () => createTaskNotifyEngine,
-  formatSeconds: () => formatSeconds,
   inject: () => inject,
   recentAcrossProjects: () => recentAcrossProjects,
-  stageReading: () => stageReading
+  seedRetryGuardPrefs: () => seedRetryGuardPrefs
 });
 module.exports = __toCommonJS(main_exports);
 
@@ -4080,6 +4082,25 @@ function SettingsSwitch(props) {
     /* @__PURE__ */ h("span", { className: "fh-set-switch-thumb", "aria-hidden": true })
   );
 }
+function SettingsInput(props) {
+  return /* @__PURE__ */ h(
+    "input",
+    {
+      type: "text",
+      className: "fh-set-input",
+      "aria-label": props.label,
+      placeholder: props.placeholder,
+      maxLength: props.maxLength,
+      disabled: props.disabled === true,
+      spellCheck: false,
+      autoComplete: "off",
+      value: props.value,
+      onChange: (event) => {
+        props.onChange(event.currentTarget.value);
+      }
+    }
+  );
+}
 function clampInt(value, min, max) {
   if (!Number.isFinite(value)) return min;
   return Math.min(max, Math.max(min, Math.round(value)));
@@ -4180,6 +4201,20 @@ function SettingsSlider(props) {
     }
   ), /* @__PURE__ */ h("span", { className: "fh-set-range-value" }, props.value, props.suffix ?? ""));
 }
+function SettingsSelect(props) {
+  return /* @__PURE__ */ h(
+    "select",
+    {
+      className: "fh-set-select",
+      "aria-label": props.label,
+      value: props.value,
+      onChange: (event) => {
+        props.onChange(event.currentTarget.value);
+      }
+    },
+    props.options.map((option) => h("option", { key: option.value, value: option.value }, option.label))
+  );
+}
 function SettingsPresets(props) {
   return /* @__PURE__ */ h("div", { className: "fh-set-presets", role: "group", "aria-label": props.label }, props.options.map((option) => /* @__PURE__ */ h(
     "button",
@@ -4237,11 +4272,14 @@ function SettingsClockIcon(props) {
 function SettingsCompressIcon(props) {
   return /* @__PURE__ */ h(Glyph, { ...props }, /* @__PURE__ */ h("path", { d: "M10.4 12H3.6" }), /* @__PURE__ */ h("path", { d: "m6.4 8.8-3.2 3.2 3.2 3.2" }), /* @__PURE__ */ h("path", { d: "M13.6 12h6.8" }), /* @__PURE__ */ h("path", { d: "m17.6 8.8 3.2 3.2-3.2 3.2" }), /* @__PURE__ */ h("path", { d: "M12 4.6v3.2M12 16.2v3.2", opacity: 0.55 }));
 }
-function SettingsGaugeIcon(props) {
-  return /* @__PURE__ */ h(Glyph, { ...props }, /* @__PURE__ */ h("path", { d: "M4 17.4a9 9 0 1 1 16 0" }), /* @__PURE__ */ h("path", { d: "m12 13.4 4.2-4.2" }), /* @__PURE__ */ h("circle", { cx: 12, cy: 14.2, r: 1.3, fill: "currentColor", stroke: "none" }), /* @__PURE__ */ h("path", { d: "M5.4 20.2h13.2", opacity: 0.55 }));
-}
 function SettingsBellIcon(props) {
   return /* @__PURE__ */ h(Glyph, { ...props }, /* @__PURE__ */ h("path", { d: "M6.4 10.2a5.6 5.6 0 0 1 11.2 0c0 3.4 1.2 4.8 1.8 5.5.4.4.1 1.1-.4 1.1H5c-.5 0-.8-.7-.4-1.1.6-.7 1.8-2.1 1.8-5.5Z" }), /* @__PURE__ */ h("path", { d: "M10.2 20.1a2 2 0 0 0 3.6 0" }), /* @__PURE__ */ h("path", { d: "M12 3.2v1", opacity: 0.55 }));
+}
+function SettingsLoopIcon(props) {
+  return /* @__PURE__ */ h(Glyph, { ...props }, /* @__PURE__ */ h("path", { d: "M19.6 9.4A7.8 7.8 0 0 0 5.4 8" }), /* @__PURE__ */ h("path", { d: "M19.6 4.4v5h-5" }), /* @__PURE__ */ h("path", { d: "M4.4 14.6A7.8 7.8 0 0 0 18.6 16" }), /* @__PURE__ */ h("path", { d: "M4.4 19.6v-5h5" }));
+}
+function SettingsResizeIcon(props) {
+  return /* @__PURE__ */ h(Glyph, { ...props }, /* @__PURE__ */ h("path", { d: "M12 3.2v5.2M9.4 5.8 12 3.2l2.6 2.6" }), /* @__PURE__ */ h("path", { d: "M4.6 12h14.8" }), /* @__PURE__ */ h("path", { d: "M12 20.8v-5.2M9.4 18.2 12 20.8l2.6-2.6" }));
 }
 
 // client/src/features/recent-tasks/settings.ts
@@ -5319,145 +5357,55 @@ var compactContextSettings = {
   tone: "blue"
 };
 
-// client/src/features/token-usage/metrics.ts
-var EMPTY_STAGE = { speedTps: null, ttftMs: null, elapsedMs: null, turn: null };
-function billedTokens(usage) {
-  const total = usage.uncachedInputTokens + usage.cacheReadTokens + usage.cacheWriteTokens + usage.outputTokens;
-  return Number.isFinite(total) ? Math.max(0, Math.round(total)) : 0;
+// client/src/features/composer-resize/height.ts
+var COMPOSER_HEIGHT_MIN = 36;
+var COMPOSER_HEIGHT_AUTO_BASE = 336;
+var VIEWPORT_RATIO = 0.7;
+var FALLBACK_VIEWPORT = 800;
+var MAX_FLOOR = 240;
+function composerHeightMax(viewportHeight2) {
+  const base = typeof viewportHeight2 === "number" && Number.isFinite(viewportHeight2) && viewportHeight2 > 0 ? viewportHeight2 : FALLBACK_VIEWPORT;
+  const ratio = Math.round(base * VIEWPORT_RATIO);
+  return Math.max(COMPOSER_HEIGHT_MIN, MAX_FLOOR, ratio);
 }
-function outputTokensOf(usage) {
-  if (typeof usage !== "object" || usage === null) return null;
-  const value = usage.outputTokens;
-  return typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : null;
-}
-function latestTurn(nodes, turnTimings) {
-  let latest = null;
-  const consider = (turn) => {
-    if (typeof turn !== "number" || !Number.isFinite(turn)) return;
-    if (latest === null || turn > latest) latest = turn;
-  };
-  for (const node of nodes) consider(node.turn);
-  for (const turn of turnTimings.keys()) consider(turn);
-  return latest;
-}
-function stageReading(nodes, turnTimings, running, now) {
-  const turn = latestTurn(nodes, turnTimings);
-  if (turn === null) return EMPTY_STAGE;
-  let decodeMs = 0;
-  let decodeTokens = 0;
-  let ttftTotal = 0;
-  let ttftSteps = 0;
-  for (const node of nodes) {
-    if (node.kind !== "assistant" || node.turn !== turn) continue;
-    const timing2 = node.timing;
-    if (timing2 === void 0) continue;
-    if (timing2.stepStartTime !== null && timing2.firstTokenTime !== null) {
-      ttftTotal += Math.max(0, timing2.firstTokenTime - timing2.stepStartTime);
-      ttftSteps += 1;
-    }
-    if (timing2.firstTokenTime === null) continue;
-    const output = outputTokensOf(node.usage);
-    if (output === null) continue;
-    decodeMs += Math.max(0, timing2.completedTime - timing2.firstTokenTime);
-    decodeTokens += output;
-  }
-  const timing = turnTimings.get(turn);
-  const elapsedMs = timing === void 0 ? null : Math.max(0, (timing.endTime ?? (running ? now : timing.startTime)) - timing.startTime);
-  return {
-    speedTps: decodeMs > 0 ? decodeTokens / (decodeMs / 1e3) : null,
-    ttftMs: ttftSteps > 0 ? ttftTotal / ttftSteps : null,
-    elapsedMs,
-    turn
-  };
-}
-function stageReadingFromStats(stats) {
-  if (stats === void 0) return EMPTY_STAGE;
-  return {
-    speedTps: stats.decodeMs > 0 ? stats.decodeTokens / (stats.decodeMs / 1e3) : null,
-    ttftMs: stats.ttftSteps > 0 ? stats.ttftMs / stats.ttftSteps : null,
-    elapsedMs: null,
-    turn: null
-  };
-}
-function contextPercent(pressure) {
-  if (pressure === void 0) return null;
-  const used = pressure.projectedTokens ?? pressure.pressureTokens;
-  const capacity = pressure.contextWindow;
-  if (typeof used !== "number" || typeof capacity !== "number" || capacity <= 0) return null;
-  return Math.min(100, Math.max(0, Math.round(used / capacity * 100)));
-}
-function formatTokenCount(value, exact) {
-  const safe = Number.isFinite(value) ? Math.max(0, Math.round(value)) : 0;
-  if (exact) {
-    const digits = String(safe);
-    const groups = [];
-    for (let end = digits.length; end > 0; end -= 3) {
-      groups.unshift(digits.slice(Math.max(0, end - 3), end));
-    }
-    return groups.join(",");
-  }
-  const scaled = (candidate) => candidate >= 100 ? String(Math.round(candidate)) : String(Math.round(candidate * 10) / 10);
-  if (safe < 1e3) return String(safe);
-  if (safe < 1e6) return `${scaled(safe / 1e3)}K`;
-  return `${scaled(safe / 1e6)}M`;
-}
-function formatRate(tps) {
-  const safe = Number.isFinite(tps) ? Math.max(0, tps) : 0;
-  return safe >= 10 ? String(Math.round(safe)) : String(Math.round(safe * 10) / 10);
-}
-function formatSeconds(ms) {
-  const totalMs = Number.isFinite(ms) ? Math.max(0, ms) : 0;
-  const seconds = totalMs / 1e3;
-  if (seconds < 60) {
-    return `${seconds < 10 ? String(Math.round(seconds * 10) / 10) : String(Math.round(seconds))}s`;
-  }
-  const whole = Math.round(seconds);
-  const minutes = Math.floor(whole / 60);
-  if (minutes < 60) return `${minutes}m${String(whole % 60).padStart(2, "0")}s`;
-  const hours = Math.floor(minutes / 60);
-  return `${hours}h${String(minutes % 60).padStart(2, "0")}m`;
+function clampComposerHeight(value, viewportHeight2) {
+  if (!Number.isFinite(value)) return COMPOSER_HEIGHT_MIN;
+  const max = composerHeightMax(viewportHeight2);
+  return Math.min(max, Math.max(COMPOSER_HEIGHT_MIN, Math.round(value)));
 }
 
-// client/src/features/token-usage/preferences.ts
-var DEFAULT_USAGE_PREFERENCES = {
-  enabled: true,
-  showTokens: true,
-  showSpeed: true,
-  showTtft: true,
-  showElapsed: true,
-  showContext: true,
-  exactTokens: false,
-  liveElapsed: true
+// client/src/features/composer-resize/preferences.ts
+var DEFAULT_COMPOSER_RESIZE_PREFERENCES = {
+  enabled: false,
+  height: null
 };
-var STORAGE_KEY3 = "dsh-feature-hub.token-usage";
+var STORAGE_KEY3 = "dsh-feature-hub.composer-resize";
 var listeners4 = /* @__PURE__ */ new Set();
 function booleanOf(value, fallback) {
   return typeof value === "boolean" ? value : fallback;
 }
-function readUsagePreferences() {
+function heightOf(value) {
+  if (typeof value !== "number" || !Number.isFinite(value) || value <= 0) return null;
+  return Math.round(value);
+}
+function readComposerResizePreferences() {
   let parsed;
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY3);
-    if (raw === null || raw === "") return DEFAULT_USAGE_PREFERENCES;
+    if (raw === null || raw === "") return DEFAULT_COMPOSER_RESIZE_PREFERENCES;
     parsed = JSON.parse(raw);
   } catch (_error) {
-    return DEFAULT_USAGE_PREFERENCES;
+    return DEFAULT_COMPOSER_RESIZE_PREFERENCES;
   }
-  if (parsed === null || typeof parsed !== "object") return DEFAULT_USAGE_PREFERENCES;
+  if (parsed === null || typeof parsed !== "object") return DEFAULT_COMPOSER_RESIZE_PREFERENCES;
   const record = parsed;
-  const defaults = DEFAULT_USAGE_PREFERENCES;
+  const defaults = DEFAULT_COMPOSER_RESIZE_PREFERENCES;
   return {
     enabled: booleanOf(record.enabled, defaults.enabled),
-    showTokens: booleanOf(record.showTokens, defaults.showTokens),
-    showSpeed: booleanOf(record.showSpeed, defaults.showSpeed),
-    showTtft: booleanOf(record.showTtft, defaults.showTtft),
-    showElapsed: booleanOf(record.showElapsed, defaults.showElapsed),
-    showContext: booleanOf(record.showContext, defaults.showContext),
-    exactTokens: booleanOf(record.exactTokens, defaults.exactTokens),
-    liveElapsed: booleanOf(record.liveElapsed, defaults.liveElapsed)
+    height: heightOf(record.height)
   };
 }
-function writeUsagePreferences(preferences) {
+function writeComposerResizePreferences(preferences) {
   try {
     window.localStorage.setItem(STORAGE_KEY3, JSON.stringify(preferences));
   } catch (_error) {
@@ -5465,309 +5413,437 @@ function writeUsagePreferences(preferences) {
   for (const listener of listeners4) listener();
   return preferences;
 }
-function resetUsagePreferences() {
+function resetComposerResizePreferences() {
   try {
     window.localStorage.removeItem(STORAGE_KEY3);
   } catch (_error) {
   }
   for (const listener of listeners4) listener();
-  return DEFAULT_USAGE_PREFERENCES;
+  return DEFAULT_COMPOSER_RESIZE_PREFERENCES;
 }
-function subscribeUsagePreferences(listener) {
+function subscribeComposerResizePreferences(listener) {
   listeners4.add(listener);
   return () => {
     listeners4.delete(listener);
   };
 }
 
-// client/src/features/token-usage/locale.ts
+// client/src/features/composer-resize/seat.ts
+var SEAT_SELECTOR = "[data-composer-seat]";
+var INPUT_SELECTOR = "[data-composer-input]";
+var HOST_CAP_VARIABLE = "--dsh-composer-text-max-height";
+var HEIGHT_VARIABLE = "--fh-composer-height";
+var HEIGHT_ATTRIBUTE = "data-fh-composer-height";
+var RESIZING_ATTRIBUTE = "data-fh-composer-resizing";
+function seatOf(element) {
+  if (element === null) return null;
+  const seat = element.closest(SEAT_SELECTOR);
+  return seat instanceof HTMLElement ? seat : null;
+}
+function readComposerCap(seat) {
+  const raw = getComputedStyle(seat).getPropertyValue(HOST_CAP_VARIABLE);
+  const parsed = Number.parseFloat(raw);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : COMPOSER_HEIGHT_AUTO_BASE;
+}
+function readComposerHeight(seat) {
+  const input = seat.querySelector(INPUT_SELECTOR);
+  const cap = readComposerCap(seat);
+  if (input === null) return Math.round(cap);
+  let node = input.parentElement;
+  while (node !== null && node !== seat) {
+    const overflow = getComputedStyle(node).overflowY;
+    if (overflow === "auto" || overflow === "scroll") {
+      const visible = node.clientHeight;
+      if (visible > 0) return Math.round(visible);
+      break;
+    }
+    node = node.parentElement;
+  }
+  const measured = input.getBoundingClientRect().height;
+  if (!(measured > 0)) return Math.round(cap);
+  return Math.round(Math.min(measured, cap));
+}
+function applyComposerHeight(seat, height) {
+  if (height === null) {
+    seat.removeAttribute(HEIGHT_ATTRIBUTE);
+    seat.style.removeProperty(HEIGHT_VARIABLE);
+    return;
+  }
+  const next = clampComposerHeight(height, typeof window === "undefined" ? void 0 : window.innerHeight);
+  seat.setAttribute(HEIGHT_ATTRIBUTE, "");
+  seat.style.setProperty(HEIGHT_VARIABLE, `${next}px`);
+}
+function setResizingCursor(active) {
+  const root = document.documentElement;
+  if (active) root.setAttribute(RESIZING_ATTRIBUTE, "");
+  else root.removeAttribute(RESIZING_ATTRIBUTE);
+}
+
+// client/src/features/composer-resize/locale.ts
 var zh5 = {
-  "consumed.label": "\u5DF2\u6D88\u8017",
-  "consumed.unit": "tok",
-  "speed.label": "\u901F\u5EA6",
-  "speed.unit": "tok/s",
-  "ttft.label": "\u9996\u5B57",
-  "elapsed.label": "\u8017\u65F6",
-  "context.label": "\u4E0A\u4E0B\u6587",
-  "estimate.mark": "\u2248",
-  "estimate.hint": "\u4F30\u7B97\u503C",
-  region: "\u4F1A\u8BDD\u7528\u91CF",
-  "aria.summary": "\u5DF2\u6D88\u8017 {tokens} token\uFF1B\u901F\u5EA6\u7EA6 {speed} tok/s\uFF1B\u9996\u5B57\u7EA6 {ttft}\uFF1B\u8017\u65F6\u7EA6 {elapsed}\uFF1B\u4E0A\u4E0B\u6587\u5DF2\u7528 {percent}%",
-  "settings.title": "\u7528\u91CF\u72B6\u6001\u6761",
-  "settings.description": "\u8F93\u5165\u6846\u4E0A\u65B9\u7684\u4E00\u884C\u5B9E\u65F6\u7528\u91CF\uFF1A\u5DF2\u6D88\u8017 token\u3001\u672C\u9636\u6BB5\u901F\u5EA6\u3001\u9996\u5B57\u5EF6\u8FDF\u3001\u8017\u65F6\u4E0E\u4E0A\u4E0B\u6587\u5360\u7528\u3002",
-  "settings.enabled": "\u663E\u793A\u7528\u91CF\u72B6\u6001\u6761",
-  "settings.enabledHint": "\u5173\u95ED\u540E\u8F93\u5165\u6846\u4E0A\u65B9\u4E0D\u518D\u663E\u793A\u4EFB\u4F55\u7528\u91CF\u4FE1\u606F\u3002",
-  "group.display": "\u663E\u793A\u5185\u5BB9",
-  "group.timing": "\u901F\u5EA6\u4E0E\u8017\u65F6",
-  "group.behavior": "\u8FD0\u884C\u884C\u4E3A",
-  "settings.tokens": "\u5DF2\u6D88\u8017 token",
-  "settings.tokensHint": "\u672C\u4F1A\u8BDD\u7D2F\u8BA1\u7684\u63D0\u793A\u8BCD\u4E0E\u8F93\u51FA token \u5408\u8BA1\uFF08\u4E0E\u4F1A\u8BDD\u7EDF\u8BA1\u540C\u4E00\u53E3\u5F84\uFF09\u3002",
-  "settings.exact": "token \u7528\u7CBE\u786E\u6570\u5B57",
-  "settings.exactHint": "\u6253\u5F00\u540E\u663E\u793A 12,345 \u8FD9\u6837\u7684\u5343\u5206\u4F4D\uFF1B\u5173\u95ED\u65F6\u7528 12.3K / 1.2M \u7D27\u51D1\u5199\u6CD5\u3002",
-  "settings.speed": "\u672C\u9636\u6BB5\u901F\u5EA6",
-  "settings.speedHint": "\u6700\u8FD1\u4E00\u8F6E\u7684\u89E3\u7801\u901F\u5EA6\uFF1B\u9996\u5B57\u7B49\u5F85\u65F6\u95F4\u4E0D\u8BA1\u5165\u541E\u5410\u3002",
-  "settings.ttft": "\u9996\u5B57\u5EF6\u8FDF",
-  "settings.ttftHint": "\u6700\u8FD1\u4E00\u8F6E\u4ECE\u53D1\u51FA\u8BF7\u6C42\u5230\u9996\u4E2A token \u7684\u5E73\u5747\u8017\u65F6\u3002",
-  "settings.elapsed": "\u672C\u8F6E\u8017\u65F6",
-  "settings.elapsedHint": "\u6700\u8FD1\u4E00\u8F6E\u4ECE\u5F00\u59CB\u5230\u7ED3\u675F\u7684\u5899\u949F\u65F6\u95F4\uFF1B\u6267\u884C\u4E2D\u6309\u5F53\u524D\u65F6\u95F4\u4F30\u7B97\u3002",
-  "settings.live": "\u6267\u884C\u4E2D\u5B9E\u65F6\u5237\u65B0\u8017\u65F6",
-  "settings.liveHint": "\u5173\u95ED\u540E\u8017\u65F6\u53EA\u5728\u4E8B\u4EF6\u5230\u8FBE\u65F6\u66F4\u65B0\uFF0C\u51CF\u5C11\u6BCF\u79D2\u91CD\u6E32\u67D3\u3002",
-  "settings.context": "\u4E0A\u4E0B\u6587\u5360\u7528",
-  "settings.contextHint": "\u4E0E\u8F93\u5165\u6846\u4E0B\u65B9\u90A3\u5708\u767E\u5206\u6BD4\u540C\u6E90\uFF1B\u6CA1\u6709\u6A21\u578B\u7A97\u53E3\u4FE1\u606F\u65F6\u4E0D\u663E\u793A\u3002",
-  "settings.resetLabel": "\u6062\u590D\u9ED8\u8BA4\u8BBE\u7F6E",
-  "settings.resetHint": "\u628A\u6240\u6709\u5F00\u5173\u4E0E\u663E\u793A\u65B9\u5F0F\u6539\u56DE\u300C\u5168\u90E8\u5C55\u793A\u300D\u3002",
-  "settings.reset": "\u6062\u590D\u9ED8\u8BA4\uFF08\u5168\u90E8\u5C55\u793A\uFF09"
+  "settings.title": "\u8F93\u5165\u6846\u9AD8\u5EA6",
+  "settings.description": "\u5F00\u542F\u540E\u8F93\u5165\u6846\u6B63\u4E0A\u65B9\u591A\u51FA\u4E00\u6761\u628A\u624B\uFF0C\u4E0A\u4E0B\u62D6\u52A8\u5C31\u80FD\u628A\u8F93\u5165\u6846\u62C9\u9AD8\u6216\u538B\u4F4E\uFF08\u53EA\u6539\u9AD8\u5EA6\uFF0C\u4E0D\u6539\u5BBD\u5EA6\uFF09\u3002\u9AD8\u5EA6\u4F1A\u8BB0\u4F4F\uFF1B\u53CC\u51FB\u628A\u624B\u56DE\u5230\u300C\u968F\u5185\u5BB9\u589E\u957F\u300D\u3002",
+  "settings.enabled": "\u5141\u8BB8\u62D6\u52A8\u8C03\u6574\u8F93\u5165\u6846\u9AD8\u5EA6",
+  "settings.enabledHint": "\u5173\u95ED\u540E\u628A\u624B\u6D88\u5931\uFF0C\u8F93\u5165\u6846\u56DE\u5230\u5BBF\u4E3B\u9ED8\u8BA4\u7684\u300C\u968F\u5185\u5BB9\u589E\u957F\uFF0C\u6700\u591A 14 \u884C\u300D\u3002",
+  "group.height": "\u9AD8\u5EA6",
+  "settings.current": "\u5F53\u524D\u9AD8\u5EA6",
+  "settings.currentHint": "\u300C\u81EA\u52A8\u300D\u662F\u5BBF\u4E3B\u9ED8\u8BA4\u884C\u4E3A\uFF1A\u5185\u5BB9\u5C11\u65F6\u4E00\u884C\u9AD8\uFF0C\u5185\u5BB9\u591A\u65F6\u5411\u4E0A\u957F\u5230\u4E0A\u9650\u3002",
+  "settings.currentAuto": "\u81EA\u52A8\uFF08\u968F\u5185\u5BB9\u589E\u957F\uFF09",
+  "settings.currentFixed": "\u56FA\u5B9A {px} px",
+  "settings.reset": "\u6062\u590D\u81EA\u52A8",
+  "settings.resetHint": "\u53D6\u6D88\u56FA\u5B9A\u9AD8\u5EA6\uFF0C\u8F93\u5165\u6846\u91CD\u65B0\u968F\u5185\u5BB9\u589E\u957F\u3002",
+  "settings.fixed": "\u56FA\u5B9A\u9AD8\u5EA6",
+  "settings.fixedHint": "\u62D6\u52A8\u628A\u624B\u6216\u5728\u4E0A\u9762\u76F4\u63A5\u8BBE\u5B9A\uFF1B\u8303\u56F4 {min}\u2013{max} px\uFF0C\u8D85\u51FA\u90E8\u5206\u5728\u6846\u5185\u6EDA\u52A8\u3002",
+  "unit.px": "px",
+  "handle.aria": "\u62D6\u52A8\u8C03\u6574\u8F93\u5165\u6846\u9AD8\u5EA6",
+  "handle.title": "\u4E0A\u4E0B\u62D6\u52A8\u8C03\u6574\u8F93\u5165\u6846\u9AD8\u5EA6\uFF0C\u53CC\u51FB\u6062\u590D\u81EA\u52A8\u9AD8\u5EA6",
+  "handle.readout": "{px} px",
+  "handle.readoutAuto": "\u81EA\u52A8"
 };
 var en5 = {
-  "consumed.label": "Used",
-  "consumed.unit": "tok",
-  "speed.label": "Speed",
-  "speed.unit": "tok/s",
-  "ttft.label": "First token",
-  "elapsed.label": "Elapsed",
-  "context.label": "Context",
-  "estimate.mark": "\u2248",
-  "estimate.hint": "Estimated",
-  region: "Session usage",
-  "aria.summary": "Used {tokens} tokens; speed about {speed} tok/s; first token about {ttft}; elapsed about {elapsed}; context {percent}% full",
-  "settings.title": "Usage bar",
-  "settings.description": "One live line above the composer: consumed tokens, this turn\u2019s speed, first-token latency, elapsed time, and context occupancy.",
-  "settings.enabled": "Show the usage bar",
-  "settings.enabledHint": "When off, nothing is rendered above the composer.",
-  "group.display": "What to show",
-  "group.timing": "Speed and timing",
-  "group.behavior": "Behaviour",
-  "settings.tokens": "Consumed tokens",
-  "settings.tokensHint": "Prompt and output tokens accumulated in this session (the same figure as session statistics).",
-  "settings.exact": "Exact token digits",
-  "settings.exactHint": "Show grouped digits like 12,345; otherwise 12.3K / 1.2M is used.",
-  "settings.speed": "Turn speed",
-  "settings.speedHint": "Decode throughput of the latest turn; first-token wait is excluded.",
-  "settings.ttft": "First-token latency",
-  "settings.ttftHint": "Average wait from request to the first token in the latest turn.",
-  "settings.elapsed": "Turn elapsed",
-  "settings.elapsedHint": "Wall time of the latest turn; while it runs, the figure is estimated from the current clock.",
-  "settings.live": "Tick elapsed while running",
-  "settings.liveHint": "When off, elapsed updates only when events arrive instead of every second.",
-  "settings.context": "Context occupancy",
-  "settings.contextHint": "Shares the percentage ring below the composer; hidden when no context window is known.",
-  "settings.resetLabel": "Reset preferences",
-  "settings.resetHint": "Put every switch and display choice back to \u201Cshow everything\u201D.",
-  "settings.reset": "Reset to defaults (everything shown)"
+  "settings.title": "Composer height",
+  "settings.description": "With this on, a handle appears right above the composer: drag it up or down to make the input taller or shorter (height only, never width). The height is remembered; double-click the handle to go back to \u201Cgrows with the content\u201D.",
+  "settings.enabled": "Allow dragging the composer height",
+  "settings.enabledHint": "When off, the handle disappears and the composer goes back to the stock \u201Cgrow with content, up to 14 lines\u201D.",
+  "group.height": "Height",
+  "settings.current": "Current height",
+  "settings.currentHint": "\u201CAutomatic\u201D is the stock behaviour: one line for short drafts, growing up to the cap for long ones.",
+  "settings.currentAuto": "Automatic (grows with the content)",
+  "settings.currentFixed": "Fixed at {px} px",
+  "settings.reset": "Back to automatic",
+  "settings.resetHint": "Drop the fixed height so the composer grows with the content again.",
+  "settings.fixed": "Fixed height",
+  "settings.fixedHint": "Drag the handle or set it here. Range {min}\u2013{max} px; longer drafts scroll inside.",
+  "unit.px": "px",
+  "handle.aria": "Drag to resize the composer height",
+  "handle.title": "Drag up or down to resize the composer; double-click to restore the automatic height",
+  "handle.readout": "{px} px",
+  "handle.readoutAuto": "Auto"
 };
 
-// client/src/features/token-usage/styles.ts
+// client/src/features/composer-resize/styles.ts
 var styles4 = `
-.fh-tu {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 2px 6px;
-  align-self: center;
-  width: 100%;
+/* \u56FA\u5B9A\u9AD8\u5EA6\uFF1A\u4E0A\u9650\uFF08\u5BBF\u4E3B\u53D8\u91CF\uFF09+ \u4E0B\u9650\uFF08\u8349\u7A3F\u672C\u4F53\uFF09\u540C\u65F6\u6362\u6210\u540C\u4E00\u4E2A\u503C\u3002
+   \u5C5E\u6027\u524D\u7F00\u53EA\u4E3A\u538B\u8FC7\u5BBF\u4E3B\u81EA\u5DF1\u7684 .composerSeat\uFF080,1,0\uFF09\u4E0E .hero .input\uFF080,2,0\uFF09\uFF0C
+   \u4E0D\u5199 !important\u3002 */
+[data-composer-seat][data-fh-composer-height] {
+  --dsh-composer-text-max-height: var(--fh-composer-height, 336px);
+}
+[data-composer-seat][data-fh-composer-height] [data-composer-input] {
+  min-height: var(--fh-composer-height, 0px);
+}
+
+/* \u62D6\u52A8\u671F\u95F4\u5168\u5C40\u4FDD\u6301\u4E0A\u4E0B\u7BAD\u5934\uFF1A\u6307\u9488\u6355\u83B7\u4E4B\u540E\u5149\u6807\u4ECD\u7531\u6307\u9488\u4E0B\u7684\u5143\u7D20\u51B3\u5B9A\u3002 */
+html[data-fh-composer-resizing],
+html[data-fh-composer-resizing] * {
+  cursor: ns-resize !important;
+}
+
+/* \u628A\u624B**\u4E0D\u5360\u5E03\u5C40\u7A7A\u95F4**\uFF08\u7528\u6237\u8981\u6C42\uFF1A\u85CF\u8D77\u6765\u65F6\u4E5F\u4E0D\u8BB8\u9876\u9AD8\uFF09\u3002
+   \u505A\u6CD5\uFF1A\u672C\u9879\u81EA\u8EAB\u9AD8\u5EA6 0\uFF0C\u518D\u7528\u4E00\u4E2A\u8D1F\u7684\u4E0A\u5916\u8FB9\u8DDD\u62B5\u6389\u5B83\u5728 .composerStack \u91CC\u5F15\u5165\u7684
+   \u90A3\u4E00\u4EFD gap\u2014\u2014gap \u503C\u76F4\u63A5\u53D6\u5BBF\u4E3B\u7684 --dsh-composer-stack-gap\uFF0C\u6240\u4EE5\u300C\u542F\u7528\u524D\u540E
+   \u8F93\u5165\u6846\u5361\u7247\u7684\u4F4D\u7F6E\u3001\u4E0E\u4E0A\u65B9\u8BFB\u6570\u7684\u95F4\u8DDD\u5B8C\u5168\u4E00\u81F4\u300D\uFF0C\u4E00\u884C\u90FD\u4E0D\u591A\u5360\u3002 */
+.fh-cr {
+  position: relative;
+  height: 0;
+  margin: calc(-1 * var(--dsh-composer-stack-gap, 6px)) 0 0;
   min-width: 0;
-  max-width: var(--dsh-composer-card-max-width, 712px);
-  padding: 0 14px 2px;
+}
+/* \u547D\u4E2D\u5E26\u662F\u8D34\u5728\u5361\u7247\u4E0A\u6CBF\u7684\u4E00\u6761\u6D6E\u5C42\uFF1A\u7EDD\u5BF9\u5B9A\u4F4D\uFF0C\u4E0D\u6324\u538B\u4EFB\u4F55\u4E1C\u897F\uFF1B
+   \u4E0A\u4E0B\u5404\u4F38\u51E0\u4E2A\u50CF\u7D20\uFF0C\u591F\u597D\u6293\uFF0C\u53C8\u4E0D\u81F3\u4E8E\u6321\u4F4F\u8F93\u5165\u6846\u7B2C\u4E00\u884C\u3002 */
+.fh-cr-grip {
+  position: absolute;
+  left: 50%;
+  top: -2px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: min(100%, var(--dsh-composer-card-max-width, 712px));
+  height: 12px;
+  transform: translateX(-50%);
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--dsw-alias-label-secondary);
+  font: inherit;
+  line-height: 12px;
+  cursor: ns-resize;
+  touch-action: none;
+  user-select: none;
+}
+.fh-cr-grip:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--fh-tone-blue) 55%, transparent);
+  outline-offset: -2px;
+}
+/* \u4E2D\u95F4\u90A3\u6761\u7EBF\uFF1A**\u5E73\u65F6\u5B8C\u5168\u9690\u5F62**\uFF08\u7528\u6237\u53CD\u9988\u300C\u4E0D\u7528\u65F6\u5E0C\u671B\u770B\u4E0D\u89C1\u300D\uFF09\uFF0C
+   \u53EA\u6709\u300C\u6307\u9488\u8FDB\u5230\u8F93\u5165\u6846\u5361\u7247 / \u60AC\u505C\u628A\u624B\u672C\u8EAB / \u952E\u76D8\u805A\u7126 / \u6B63\u5728\u62D6\u52A8\u300D\u8FD9\u56DB\u79CD
+   \u60C5\u51B5\u624D\u6DE1\u5165\u2014\u2014\u65E2\u4E0D\u5728\u9605\u8BFB\u65F6\u7ED9\u754C\u9762\u6DFB\u4E00\u6761\u591A\u4F59\u7684\u6A2A\u7EBF\uFF0C\u4E5F\u4E0D\u81F3\u4E8E\u8BA9\u4EBA\u627E\u4E0D\u5230\u3002 */
+.fh-cr-bar {
+  width: 44px;
+  height: 3px;
+  flex: none;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--dsw-alias-label-primary) 16%, transparent);
+  opacity: 0;
+  transition: opacity 120ms ease, width 120ms ease, background-color 120ms ease;
+}
+/* \u60AC\u505C\u6574\u4E2A\u8F93\u5165\u6846\u5361\u7247\u5C31\u9732\u51FA\u628A\u624B\uFF1A\u628A\u9F20\u6807\u79FB\u5230\u8F93\u5165\u6846\u4E0A\u662F\u6700\u81EA\u7136\u7684\u4E00\u6B21\u300C\u6211\u8981\u52A8\u5B83\u300D\u3002
+   :has() \u5728 DSH \u7684 Chromium \u91CC\u53EF\u7528\uFF08\u5BBF\u4E3B\u81EA\u5DF1\u7684\u6837\u5F0F\u8868\u4E5F\u5728\u7528\u5B83\uFF09\u3002 */
+[data-composer-seat]:has([data-composer-card]:hover) .fh-cr-bar,
+.fh-cr:hover .fh-cr-bar,
+.fh-cr-grip:focus-visible .fh-cr-bar,
+.fh-cr-grip[data-active='true'] .fh-cr-bar {
+  opacity: 1;
+}
+@media (hover: hover) {
+  .fh-cr-grip:hover .fh-cr-bar {
+    background: color-mix(in srgb, var(--dsw-alias-label-primary) 34%, transparent);
+  }
+}
+.fh-cr-grip[data-active='true'] .fh-cr-bar {
+  width: 64px;
+  background: var(--fh-tone-blue);
+}
+/* \u8BFB\u6570\uFF1A\u53EA\u5728\u62D6\u52A8\u6216\u952E\u76D8\u805A\u7126\u65F6\u51FA\u73B0\uFF0C\u5E73\u65F6\u4E0D\u5360\u89C6\u89C9\u91CD\u91CF\u3002 */
+.fh-cr-readout {
+  color: var(--dsw-alias-label-secondary);
+  font-size: 11px;
+  line-height: 12px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* \u8BBE\u7F6E\u9875\u91CC\u7684\u300C\u5F53\u524D\u9AD8\u5EA6\u300D\u8BFB\u6570\uFF1A\u81EA\u52A8\u65F6\u6DE1\u3001\u56FA\u5B9A\u65F6\u4E0E\u6B63\u6587\u540C\u8272\u3002 */
+.fh-cr-state {
   color: var(--dsw-alias-label-secondary);
   font-size: 12px;
   line-height: 18px;
-  font-variant-numeric: tabular-nums;
-  user-select: none;
+  white-space: nowrap;
 }
-.fh-tu, .fh-tu * { box-sizing: border-box; }
-.fh-tu-item { display: inline-flex; align-items: baseline; gap: 4px; white-space: nowrap; }
-/* \u6BCF\u4E2A\u8BFB\u6570\u524D\u7684\u5C0F\u8272\u70B9\uFF1A\u53EA\u7528\u4E8E\u533A\u5206\u6307\u6807\uFF0C\u4E0D\u627F\u62C5\u8BED\u4E49\uFF1B\u989C\u8272\u89C1 lib/palette.ts\u3002 */
-.fh-tu-dot {
-  width: 5px;
-  height: 5px;
-  flex: none;
-  align-self: center;
-  border-radius: 50%;
-  background: var(--dsw-alias-label-tertiary);
+.fh-cr-state[data-fixed='true'] {
+  color: var(--dsw-alias-label-primary);
 }
-.fh-tu-dot[data-tone='gold'] { background: var(--fh-tone-gold); }
-.fh-tu-dot[data-tone='red'] { background: var(--fh-tone-red); }
-.fh-tu-dot[data-tone='blue'] { background: var(--fh-tone-blue); }
-.fh-tu-dot[data-tone='green'] { background: var(--fh-tone-green); }
-.fh-tu-dot[data-tone='violet'] { background: var(--fh-tone-violet); }
-.fh-tu-dot[data-tone='pink'] { background: var(--fh-tone-pink); }
-.fh-tu-label { color: color-mix(in srgb, var(--dsw-alias-label-primary) 55%, transparent); }
-.fh-tu-value { display: inline-flex; align-items: baseline; gap: 2px; color: var(--dsw-alias-label-primary); font-weight: 500; }
-.fh-tu-mark { color: color-mix(in srgb, var(--dsw-alias-label-primary) 50%, transparent); }
-.fh-tu-unit { color: color-mix(in srgb, var(--dsw-alias-label-primary) 55%, transparent); font-weight: 400; }
-.fh-tu-sep { color: color-mix(in srgb, var(--dsw-alias-label-primary) 32%, transparent); }
-.fh-tu[data-running='true'] .fh-tu-item[data-metric='elapsed'] .fh-tu-value { color: var(--dsw-alias-state-business-primary); }
-.fh-tu[data-running='true'] .fh-tu-item[data-metric='context'] .fh-tu-value { color: var(--dsw-alias-label-primary); }
 `;
 
-// client/src/features/token-usage/index.ts
-var { useEffect: useEffect5, useState: useState7 } = React;
-var TOKEN_USAGE_NS = "feature-hub.token-usage";
-var TICK_MS = 1e3;
-function ReadingItem(props) {
-  const { reading, estimateHint } = props;
-  return h(
-    "span",
-    { className: "fh-tu-item", "data-metric": reading.key },
-    h("span", { className: "fh-tu-dot", "data-tone": reading.tone, "aria-hidden": true }),
-    h("span", { className: "fh-tu-label" }, reading.label),
-    h(
-      "span",
-      { className: "fh-tu-value", title: reading.estimated === true ? estimateHint : void 0 },
-      reading.estimated === true ? h("span", { className: "fh-tu-mark" }, "\u2248") : null,
-      reading.value,
-      reading.unit === void 0 ? null : h("span", { className: "fh-tu-unit" }, reading.unit)
-    )
-  );
+// client/src/features/composer-resize/index.ts
+var { useEffect: useEffect5, useRef: useRef3, useState: useState7 } = React;
+var COMPOSER_RESIZE_NS = "feature-hub.composer-resize";
+var KEYBOARD_STEP = 24;
+var KEYBOARD_PAGE = 96;
+var DRAG_THRESHOLD = 2;
+function viewportHeight() {
+  return typeof window === "undefined" ? void 0 : window.innerHeight;
 }
-function TokenUsageBar(props) {
-  const { t, sessionId } = props;
-  const usage = props.useProjection("tokenUsage");
-  const pressure = props.useProjection("contextPressure");
-  const stats = props.useProjection("sessionStats");
-  const running = props.useSessions((state) => {
-    const row = state.byId[sessionId];
-    return row === void 0 ? false : row.running === true;
-  });
-  const windowNodes = props.useChat((snapshot) => snapshot.legacy.nodes);
-  const turnTimings = props.useChat((snapshot) => snapshot.legacy.turnTimings);
-  const [prefs, setPrefs] = useState7(readUsagePreferences);
-  const [now, setNow] = useState7(() => Date.now());
-  useEffect5(() => subscribeUsagePreferences(() => setPrefs(readUsagePreferences())), []);
+function ComposerResizeHandle(props) {
+  const { t } = props;
+  const [prefs, setPrefs] = useState7(readComposerResizePreferences);
+  const [drag, setDrag] = useState7(null);
+  const [focused, setFocused] = useState7(false);
+  const gripRef = useRef3(null);
+  const dragRef = useRef3(null);
+  useEffect5(() => subscribeComposerResizePreferences(() => setPrefs(readComposerResizePreferences())), []);
   useEffect5(() => {
-    if (!running || !prefs.liveElapsed) return;
-    const timer = window.setInterval(() => setNow(Date.now()), TICK_MS);
-    return () => window.clearInterval(timer);
-  }, [running, prefs.liveElapsed]);
-  if (!prefs.enabled) return null;
-  const stage = stageReading(windowNodes, turnTimings, running, now);
-  const fallback = stageReadingFromStats(stats);
-  const speedTps = stage.speedTps ?? fallback.speedTps;
-  const ttftMs = stage.ttftMs ?? fallback.ttftMs;
-  const elapsedMs = stage.elapsedMs ?? fallback.elapsedMs;
-  const percent = contextPercent(pressure);
-  const total = usage === void 0 ? null : billedTokens(usage);
-  const readings = [];
-  if (prefs.showTokens && total !== null) {
-    readings.push({
-      key: "tokens",
-      tone: "blue",
-      label: t("consumed.label"),
-      value: formatTokenCount(total, prefs.exactTokens),
-      unit: t("consumed.unit")
-    });
-  }
-  if (prefs.showSpeed && speedTps !== null && speedTps > 0) {
-    readings.push({
-      key: "speed",
-      tone: "green",
-      label: t("speed.label"),
-      value: formatRate(speedTps),
-      unit: t("speed.unit"),
-      estimated: true
-    });
-  }
-  if (prefs.showTtft && ttftMs !== null && ttftMs > 0) {
-    readings.push({
-      key: "ttft",
-      tone: "gold",
-      label: t("ttft.label"),
-      value: formatSeconds(ttftMs),
-      estimated: true
-    });
-  }
-  if (prefs.showElapsed && elapsedMs !== null && elapsedMs > 0) {
-    readings.push({
-      key: "elapsed",
-      tone: "red",
-      label: t("elapsed.label"),
-      value: formatSeconds(elapsedMs),
-      estimated: true
-    });
-  }
-  if (prefs.showContext && percent !== null) {
-    readings.push({ key: "context", tone: "violet", label: t("context.label"), value: `${percent}%` });
-  }
-  if (readings.length === 0) return null;
-  const estimateHint = t("estimate.hint");
-  const summary = t("aria.summary", {
-    tokens: total === null ? "\u2014" : formatTokenCount(total, true),
-    speed: speedTps === null ? "\u2014" : formatRate(speedTps),
-    ttft: ttftMs === null ? "\u2014" : formatSeconds(ttftMs),
-    elapsed: elapsedMs === null ? "\u2014" : formatSeconds(elapsedMs),
-    percent: percent === null ? "\u2014" : String(percent)
-  });
-  const children = [];
-  readings.forEach((reading, index) => {
-    if (index > 0) {
-      children.push(
-        h("span", { key: `sep-${reading.key}`, className: "fh-tu-sep", "aria-hidden": true }, "\xB7")
-      );
+    const grip = gripRef.current;
+    if (grip === null) return;
+    const seat = seatOf(grip);
+    if (seat === null) return;
+    const apply2 = () => {
+      applyComposerHeight(seat, prefs.enabled ? prefs.height : null);
+    };
+    apply2();
+    window.addEventListener("resize", apply2);
+    return () => {
+      window.removeEventListener("resize", apply2);
+      applyComposerHeight(seat, null);
+    };
+  }, [prefs.enabled, prefs.height]);
+  useEffect5(() => {
+    if (drag === null) return;
+    const onKeyDown = (event) => {
+      if (event.key !== "Escape") return;
+      event.preventDefault();
+      cancelDrag();
+    };
+    window.addEventListener("keydown", onKeyDown, true);
+    return () => window.removeEventListener("keydown", onKeyDown, true);
+  }, [drag]);
+  useEffect5(
+    () => () => {
+      if (dragRef.current === null) return;
+      dragRef.current = null;
+      setResizingCursor(false);
+    },
+    []
+  );
+  function cancelDrag() {
+    const state = dragRef.current;
+    if (state === null) return;
+    dragRef.current = null;
+    setDrag(null);
+    setResizingCursor(false);
+    const grip = gripRef.current;
+    if (grip !== null) {
+      try {
+        grip.releasePointerCapture(state.pointerId);
+      } catch (_error) {
+      }
     }
-    children.push(h(ReadingItem, { key: reading.key, reading, estimateHint }));
-  });
+    applyComposerHeight(state.seat, readComposerResizePreferences().height);
+  }
+  function finishDrag(event, commit) {
+    const state = dragRef.current;
+    if (state === null) return;
+    dragRef.current = null;
+    setDrag(null);
+    setResizingCursor(false);
+    try {
+      event.currentTarget.releasePointerCapture(state.pointerId);
+    } catch (_error) {
+    }
+    if (!state.moved) return;
+    if (commit) {
+      writeComposerResizePreferences({ ...readComposerResizePreferences(), height: state.height });
+      return;
+    }
+    applyComposerHeight(state.seat, readComposerResizePreferences().height);
+  }
+  function beginDrag(event) {
+    if (!prefs.enabled) return;
+    const seat = seatOf(event.currentTarget);
+    if (seat === null) return;
+    event.preventDefault();
+    const startHeight = readComposerHeight(seat);
+    const state = {
+      pointerId: event.pointerId,
+      startY: event.clientY,
+      startHeight,
+      height: startHeight,
+      moved: false,
+      seat
+    };
+    dragRef.current = state;
+    setDrag(state);
+    setResizingCursor(true);
+    try {
+      event.currentTarget.setPointerCapture(event.pointerId);
+    } catch (_error) {
+    }
+  }
+  function moveDrag(event) {
+    const state = dragRef.current;
+    if (state === null || event.pointerId !== state.pointerId) return;
+    const delta = state.startY - event.clientY;
+    if (!state.moved && Math.abs(delta) < DRAG_THRESHOLD) return;
+    const next = clampComposerHeight(state.startHeight + delta, viewportHeight());
+    if (next === state.height && state.moved) return;
+    const updated = { ...state, height: next, moved: true };
+    dragRef.current = updated;
+    setDrag(updated);
+    applyComposerHeight(state.seat, next);
+  }
+  function setHeightFromKeyboard(target) {
+    const grip = gripRef.current;
+    if (grip === null) return;
+    const seat = seatOf(grip);
+    if (seat === null) return;
+    const next = clampComposerHeight(target, viewportHeight());
+    applyComposerHeight(seat, next);
+    writeComposerResizePreferences({ ...readComposerResizePreferences(), height: next });
+  }
+  function onGripKeyDown(event) {
+    const grip = gripRef.current;
+    const seat = grip === null ? null : seatOf(grip);
+    if (seat === null) return;
+    const base = readComposerHeight(seat);
+    const max2 = composerHeightMax(viewportHeight());
+    if (event.key === "ArrowUp") setHeightFromKeyboard(base + KEYBOARD_STEP);
+    else if (event.key === "ArrowDown") setHeightFromKeyboard(base - KEYBOARD_STEP);
+    else if (event.key === "PageUp") setHeightFromKeyboard(base + KEYBOARD_PAGE);
+    else if (event.key === "PageDown") setHeightFromKeyboard(base - KEYBOARD_PAGE);
+    else if (event.key === "Home") setHeightFromKeyboard(COMPOSER_HEIGHT_MIN);
+    else if (event.key === "End") setHeightFromKeyboard(max2);
+    else return;
+    event.preventDefault();
+  }
+  function resetHeight() {
+    const grip = gripRef.current;
+    if (grip === null) return;
+    const seat = seatOf(grip);
+    if (seat === null) return;
+    applyComposerHeight(seat, null);
+    writeComposerResizePreferences({ ...readComposerResizePreferences(), height: null });
+  }
+  if (!prefs.enabled) return null;
+  const effective = drag === null ? prefs.height : drag.height;
+  const readout = effective === null ? t("handle.readoutAuto") : t("handle.readout", { px: String(effective) });
+  const max = composerHeightMax(viewportHeight());
   return h(
     "div",
-    {
-      className: "fh-tu",
-      role: "status",
-      "aria-live": "off",
-      "aria-label": summary,
-      "data-running": running
-    },
-    ...children
-  );
-}
-var tokenUsageFeature = {
-  id: "token-usage",
-  order: 30,
-  locale: { ns: TOKEN_USAGE_NS, dicts: { zh: zh5, en: en5 } },
-  styles: styles4,
-  component: TokenUsageBar
-};
-
-// client/src/features/token-usage/settings.ts
-var { useState: useState8 } = React;
-var DISPLAY_ROWS = [
-  { key: "showTokens", label: "settings.tokens", hint: "settings.tokensHint" },
-  { key: "exactTokens", label: "settings.exact", hint: "settings.exactHint" },
-  { key: "showContext", label: "settings.context", hint: "settings.contextHint" }
-];
-var TIMING_ROWS = [
-  { key: "showSpeed", label: "settings.speed", hint: "settings.speedHint" },
-  { key: "showTtft", label: "settings.ttft", hint: "settings.ttftHint" },
-  { key: "showElapsed", label: "settings.elapsed", hint: "settings.elapsedHint" }
-];
-var BEHAVIOR_ROWS = [
-  { key: "liveElapsed", label: "settings.live", hint: "settings.liveHint" }
-];
-function TokenUsageSettings(props) {
-  const { t } = props;
-  const [prefs, setPrefs] = useState8(readUsagePreferences);
-  const update = (key, value) => {
-    setPrefs(writeUsagePreferences({ ...prefs, [key]: value }));
-  };
-  const reset = () => {
-    setPrefs(resetUsagePreferences());
-  };
-  const disabled = !prefs.enabled;
-  const renderRows = (rows) => rows.map(
-    (row) => h(
-      SettingsRow,
-      { key: row.key, label: t(row.label), hint: t(row.hint) },
-      h(SettingsSwitch, {
-        label: t(row.label),
-        checked: prefs[row.key],
-        disabled,
-        onChange: (value) => {
-          update(row.key, value);
+    { className: "fh-cr" },
+    h(
+      "button",
+      {
+        ref: gripRef,
+        type: "button",
+        className: "fh-cr-grip",
+        role: "separator",
+        "aria-orientation": "horizontal",
+        "aria-label": t("handle.aria"),
+        "aria-valuemin": COMPOSER_HEIGHT_MIN,
+        "aria-valuemax": max,
+        "aria-valuenow": clampComposerHeight(effective ?? COMPOSER_HEIGHT_AUTO_BASE, viewportHeight()),
+        "aria-valuetext": readout,
+        title: t("handle.title"),
+        "data-active": drag !== null || focused ? "true" : "false",
+        onPointerDown: beginDrag,
+        onPointerMove: moveDrag,
+        onPointerUp: (event) => {
+          finishDrag(event, true);
+        },
+        onPointerCancel: (event) => {
+          finishDrag(event, false);
+        },
+        onDoubleClick: resetHeight,
+        onKeyDown: onGripKeyDown,
+        onFocus: () => {
+          setFocused(true);
+        },
+        onBlur: () => {
+          setFocused(false);
         }
-      })
+      },
+      h("span", { className: "fh-cr-bar", "aria-hidden": true }),
+      drag === null && !focused ? null : h("span", { className: "fh-cr-readout" }, readout)
     )
   );
-  const isDefault = prefs.enabled === DEFAULT_USAGE_PREFERENCES.enabled && Object.keys(DEFAULT_USAGE_PREFERENCES).every(
-    (key) => prefs[key] === DEFAULT_USAGE_PREFERENCES[key]
-  );
+}
+var composerResizeFeature = {
+  id: "composer-resize",
+  order: 40,
+  locale: { ns: COMPOSER_RESIZE_NS, dicts: { zh: zh5, en: en5 } },
+  styles: styles4,
+  component: ComposerResizeHandle
+};
+
+// client/src/features/composer-resize/settings.ts
+var { useState: useState8 } = React;
+function maxHeight() {
+  return composerHeightMax(typeof window === "undefined" ? void 0 : window.innerHeight);
+}
+function ComposerResizeSettings(props) {
+  const { t } = props;
+  const [prefs, setPrefs] = useState8(readComposerResizePreferences);
+  const max = maxHeight();
+  const update = (patch) => {
+    setPrefs(writeComposerResizePreferences({ ...prefs, ...patch }));
+  };
+  const reset = () => {
+    setPrefs(resetComposerResizePreferences());
+  };
+  const current = prefs.height === null ? t("settings.currentAuto") : t("settings.currentFixed", { px: String(prefs.height) });
   return h(
     React.Fragment,
     null,
@@ -5778,27 +5854,60 @@ function TokenUsageSettings(props) {
         label: t("settings.enabled"),
         checked: prefs.enabled,
         onChange: (value) => {
-          update("enabled", value);
+          update({ enabled: value });
         }
       })
     ),
-    h(SettingsGroup, { title: t("group.display") }, renderRows(DISPLAY_ROWS)),
-    h(SettingsGroup, { title: t("group.timing") }, renderRows(TIMING_ROWS)),
-    h(SettingsGroup, { title: t("group.behavior") }, renderRows(BEHAVIOR_ROWS)),
     h(
-      SettingsRow,
-      { label: t("settings.resetLabel"), hint: t("settings.resetHint") },
-      h(SettingsButton, { onClick: reset, disabled: isDefault }, t("settings.reset"))
+      SettingsGroup,
+      { title: t("group.height") },
+      h(
+        SettingsRow,
+        { label: t("settings.current"), hint: t("settings.currentHint") },
+        h("span", { className: "fh-cr-state", "data-fixed": prefs.height !== null }, current)
+      ),
+      h(
+        SettingsRow,
+        {
+          label: t("settings.fixed"),
+          hint: t("settings.fixedHint", { min: String(COMPOSER_HEIGHT_MIN), max: String(max) })
+        },
+        h(SettingsStepper, {
+          label: t("settings.fixed"),
+          // 「自动」时步进器从宿主的 14 行默认值起步：按一下就从这个高度开始固定，
+          // 不会突然跳到一个与当前观感无关的数字。
+          value: prefs.height ?? COMPOSER_HEIGHT_AUTO_BASE,
+          min: COMPOSER_HEIGHT_MIN,
+          max,
+          step: 8,
+          unit: t("unit.px"),
+          onChange: (value) => {
+            update({ height: value });
+          }
+        })
+      ),
+      h(
+        SettingsRow,
+        { label: t("settings.reset"), hint: t("settings.resetHint") },
+        h(
+          SettingsButton,
+          {
+            onClick: reset,
+            disabled: prefs.height === null
+          },
+          t("settings.reset")
+        )
+      )
     )
   );
 }
-var tokenUsageSettings = {
-  id: "token-usage",
-  order: 25,
-  locale: { ns: TOKEN_USAGE_NS, dicts: { zh: zh5, en: en5 } },
-  component: TokenUsageSettings,
-  icon: SettingsGaugeIcon,
-  tone: "green"
+var composerResizeSettings = {
+  id: "composer-resize",
+  order: 27,
+  locale: { ns: COMPOSER_RESIZE_NS, dicts: { zh: zh5, en: en5 } },
+  component: ComposerResizeSettings,
+  icon: SettingsResizeIcon,
+  tone: "blue"
 };
 
 // client/src/features/task-notify/desktop-notify.ts
@@ -6014,6 +6123,28 @@ function noticeDetailText(notice, t) {
   if (notice.kind === "asked") return t(`asked.${notice.ask ?? "other"}`);
   return notice.detail ?? "";
 }
+function projectNameOf(cwd) {
+  if (cwd === void 0) return "";
+  const parts = cwd.split(/[\\/]+/).filter((part) => part !== "");
+  return parts.length === 0 ? "" : parts[parts.length - 1] ?? "";
+}
+function looksMachineNamed(value, id) {
+  if (value === "") return false;
+  return value.includes(id) || /^session-[0-9a-f]{8}-/i.test(value);
+}
+function noticeTitleOf(row, fallback) {
+  if (row === void 0) return fallback;
+  const candidates = [];
+  if (typeof row.title === "string") candidates.push(row.title.trim());
+  const projected = row.projectionValues?.["title"];
+  if (typeof projected === "string") candidates.push(projected.trim());
+  if (typeof row.displayTitle === "string") candidates.push(row.displayTitle.trim());
+  for (const candidate of candidates) {
+    if (candidate !== "" && !looksMachineNamed(candidate, row.id)) return candidate;
+  }
+  const project = projectNameOf(row.cwd);
+  return project === "" ? fallback : project;
+}
 function bodyOf(notice, t) {
   const extra = noticeDetailText(notice, t);
   return extra === "" ? notice.title : `${notice.title} \u2014 ${extra}`;
@@ -6109,7 +6240,7 @@ function createTaskNotifyEngine(ctx, t) {
     if (now - (recent.get(stamp) ?? 0) < DEDUPE_MS) return;
     recent.set(stamp, now);
     pruneRecent(now);
-    const title = row === void 0 ? t("session.fallback") : row.displayTitle || row.title || t("session.fallback");
+    const title = noticeTitleOf(row, t("session.fallback"));
     sequence2 += 1;
     const notice = {
       id: `fh-notice-${String(sequence2)}`,
@@ -6664,6 +6795,789 @@ var taskNotifySettings = {
   tone: "red"
 };
 
+// client/src/features/retry-guard/index.ts
+var RETRY_GUARD_ID = "retry-guard";
+var RETRY_GUARD_NS = "feature-hub.retry-guard";
+
+// client/src/features/retry-guard/locale.ts
+var zh7 = {
+  "settings.title": "\u5931\u8D25\u91CD\u8BD5",
+  "settings.description": "\u6A21\u578B\u8BF7\u6C42\u5931\u8D25\u65F6\uFF0C\u6309\u5931\u8D25\u7801\u4E0E\u9519\u8BEF\u6587\u6848\u5339\u914D\u89C4\u5219\uFF0C\u5148\u7B49\u4E00\u4F1A\u513F\u518D\u91CD\u8DD1\u540C\u4E00\u6B65\u2014\u2014\u7528\u6765\u625B\u4F4F\u7F51\u5173\u5E76\u53D1\u9650\u6D41\u8FD9\u7C7B\u7B49\u4E00\u7B49\u5C31\u597D\u7684\u9519\u8BEF\u3002\u7B49\u5F85\u53D1\u751F\u5728\u540C\u4E00\u8F6E\u5185\uFF0C\u5931\u8D25\u4E0E\u7B49\u5F85\u90FD\u4E0D\u4F1A\u8FDB\u5165\u4F1A\u8BDD\u5185\u5BB9\u3002",
+  "guard.enabled": "\u542F\u7528\u5931\u8D25\u91CD\u8BD5",
+  "guard.enabledHint": "\u603B\u5F00\u5173\uFF1B\u5173\u95ED\u540E\u4E0D\u518D\u62E6\u622A\u4EFB\u4F55\u5931\u8D25\uFF0C\u6062\u590D DSH \u539F\u672C\u7684\u300C\u672C\u8F6E\u5931\u8D25\u300D\u884C\u4E3A\u3002",
+  "note.wait": "\u89C4\u5219\u53EA\u5728 Host \u4FA7\u751F\u6548\uFF1A\u547D\u4E2D\u540E\u5148\u7B49\u5F85\uFF0C\u518D\u5728\u540C\u4E00\u8F6E\u5185\u91CD\u8DD1\u8FD9\u4E00\u6B65\u3002",
+  "group.rules": "\u91CD\u8BD5\u89C4\u5219",
+  "rules.empty": "\u8FD8\u6CA1\u6709\u89C4\u5219\uFF0C\u5F53\u524D\u4E0D\u4F1A\u91CD\u8BD5\u4EFB\u4F55\u5931\u8D25\u3002",
+  "rule.title": "\u89C4\u5219 {n}",
+  "rule.enabled": "\u542F\u7528\u8FD9\u6761\u89C4\u5219",
+  "rule.code": "\u5931\u8D25\u7801",
+  "rule.codeHint": "\u7CBE\u786E\u5339\u914D\u5931\u8D25\u7801\uFF1B\u4E0B\u62C9\u91CC\u662F\u5E38\u7528\u7801\uFF0C\u9009\u300C\u81EA\u5B9A\u4E49\u300D\u53EF\u4EE5\u624B\u8F93\uFF0C\u7559\u7A7A\u8868\u793A\u4EFB\u610F\u7801\u3002",
+  "rule.match": "\u9519\u8BEF\u6587\u6848\u5305\u542B",
+  "rule.matchHint": "\u4E0D\u533A\u5206\u5927\u5C0F\u5199\u7684\u5305\u542B\u5339\u914D\uFF1B\u4E0B\u62C9\u91CC\u662F\u5E38\u7528\u6587\u6848\uFF0C\u9009\u300C\u81EA\u5B9A\u4E49\u300D\u53EF\u4EE5\u624B\u8F93\uFF0C\u7559\u7A7A\u8868\u793A\u4EFB\u610F\u6587\u6848\u3002",
+  "preset.any": "\u4EFB\u610F",
+  "preset.custom": "\u81EA\u5B9A\u4E49\u2026",
+  "preset.backShort": "\u5E38\u7528",
+  "preset.back": "\u5207\u56DE\u5E38\u7528\u503C\u4E0B\u62C9",
+  "rule.maxRetries": "\u6700\u591A\u91CD\u8BD5\u6B21\u6570",
+  "rule.maxRetriesHint": "\u540C\u4E00\u6B65\u9AA4\u8FDE\u7EED\u5931\u8D25\u65F6\u7684\u91CD\u8BD5\u4E0A\u9650\uFF1B0 \u8868\u793A\u4E0D\u91CD\u8BD5\u3002",
+  "rule.initialDelay": "\u9996\u6B21\u7B49\u5F85",
+  "rule.initialDelayHint": "\u7B2C\u4E00\u6B21\u91CD\u8BD5\u524D\u7B49\u5F85\u7684\u79D2\u6570\uFF1B\u4E4B\u540E\u6BCF\u6B21\u7FFB\u500D\uFF0C\u76F4\u5230\u300C\u6700\u957F\u7B49\u5F85\u300D\u3002",
+  "rule.maxDelay": "\u6700\u957F\u7B49\u5F85",
+  "rule.maxDelayHint": "\u5355\u6B21\u7B49\u5F85\u7684\u5C01\u9876\u79D2\u6570\uFF1B\u5E26\u6296\u52A8\uFF0C\u591A\u4E2A\u4F1A\u8BDD\u4E0D\u4F1A\u540C\u65F6\u649E\u56DE\u53BB\u3002",
+  "rule.add": "\u6DFB\u52A0\u89C4\u5219",
+  "rule.remove": "\u5220\u9664",
+  "rule.anyCode": "\u4EFB\u610F\u5931\u8D25\u7801",
+  "unit.seconds": "\u79D2",
+  "group.try": "\u8BD5\u7B97",
+  "try.code": "\u5931\u8D25\u7801",
+  "try.codeHint": "\u586B\u4E00\u6B21\u7EBF\u4E0A\u5931\u8D25\u7684\u7801\uFF0C\u770B\u5B83\u4F1A\u547D\u4E2D\u54EA\u6761\u89C4\u5219\u3002",
+  "try.message": "\u9519\u8BEF\u6587\u6848",
+  "try.messageHint": "\u7C98\u8D34\u5931\u8D25\u539F\u6587\uFF0C\u4F8B\u5982 Concurrency limit exceeded for user, please retry later\u3002",
+  "try.runAction": "\u8BD5\u7B97\u5339\u914D",
+  "try.idle": "\u8FD8\u6CA1\u6709\u8BD5\u7B97\u3002",
+  "try.matched": "\u547D\u4E2D\u89C4\u5219\u300C{id}\u300D\uFF0C\u9996\u6B21\u7B49\u5F85\u7EA6 {delay} \u79D2\u3002",
+  "try.none": "\u6CA1\u6709\u89C4\u5219\u547D\u4E2D\u8FD9\u6B21\u5931\u8D25\u3002",
+  "try.failed": "\u8BD5\u7B97\u5931\u8D25\uFF1AHost \u672A\u5C31\u7EEA\u6216\u63D2\u4EF6\u672A\u91CD\u8F7D\u3002",
+  "group.recent": "\u6700\u8FD1\u89E6\u53D1",
+  "recent.title": "\u771F\u5B9E\u53D1\u751F\u7684\u91CD\u8BD5",
+  "recent.hint": "\u53EA\u8BB0\u6700\u8FD1 50 \u6761\uFF0C\u5B58\u5728 Host \u5185\u5B58\u91CC\uFF1B\u91CD\u8F7D\u63D2\u4EF6\u540E\u6E05\u7A7A\u3002",
+  "recent.refresh": "\u5237\u65B0",
+  "recent.clear": "\u6E05\u7A7A",
+  "recent.empty": "\u8FD8\u6CA1\u6709\u89E6\u53D1\u8BB0\u5F55\u3002",
+  "recent.failed": "\u8BFB\u53D6\u5931\u8D25\uFF1AHost \u672A\u5C31\u7EEA\u6216\u63D2\u4EF6\u672A\u91CD\u8F7D\u3002",
+  "recent.row": "\u7B2C {attempt}/{max} \u6B21 \xB7 \u7B49\u5F85 {delay} \u79D2",
+  "status.loading": "\u6B63\u5728\u8BFB\u53D6\u914D\u7F6E\u2026",
+  "status.loadFailed": "\u8BFB\u53D6\u914D\u7F6E\u5931\u8D25\uFF1AHost \u672A\u5C31\u7EEA\u6216\u63D2\u4EF6\u672A\u91CD\u8F7D\u3002",
+  "status.saving": "\u4FDD\u5B58\u4E2D\u2026",
+  "status.saved": "\u5DF2\u4FDD\u5B58",
+  "status.saveFailed": "\u4FDD\u5B58\u5931\u8D25\uFF1AHost \u672A\u5C31\u7EEA\uFF0C\u6539\u52A8\u53EA\u5B58\u5728\u672C\u9875\u9762\u3002"
+};
+var en7 = {
+  "settings.title": "Request retry",
+  "settings.description": "When a model request fails, match it against rules on the failure code and message, wait, then re-run the same step \u2014 built for gateway concurrency limits that clear on their own. The wait happens inside one turn; failures and waits never reach session content.",
+  "guard.enabled": "Enable request retry",
+  "guard.enabledHint": "Master switch; when off, nothing is intercepted and a turn fails as before.",
+  "note.wait": "Rules run in the Host: a match waits first, then re-runs the step inside the same turn.",
+  "group.rules": "Retry rules",
+  "rules.empty": "No rules yet; nothing will be retried.",
+  "rule.title": "Rule {n}",
+  "rule.enabled": "Enable this rule",
+  "rule.code": "Failure code",
+  "rule.codeHint": "Exact match on the failure code; the dropdown lists common codes, \u201CCustom\u201D types your own, empty means any code.",
+  "rule.match": "Message contains",
+  "rule.matchHint": "Case-insensitive substring match; the dropdown lists common snippets, \u201CCustom\u201D types your own, empty means any message.",
+  "preset.any": "Any",
+  "preset.custom": "Custom\u2026",
+  "preset.backShort": "Presets",
+  "preset.back": "Back to the preset dropdown",
+  "rule.maxRetries": "Maximum retries",
+  "rule.maxRetriesHint": "Retry ceiling for one step; 0 disables retrying.",
+  "rule.initialDelay": "First wait",
+  "rule.initialDelayHint": "Seconds before the first retry; the wait doubles each time up to \u201Clongest wait\u201D.",
+  "rule.maxDelay": "Longest wait",
+  "rule.maxDelayHint": "Upper bound for one wait, with jitter so sessions do not collide again.",
+  "rule.add": "Add rule",
+  "rule.remove": "Remove",
+  "rule.anyCode": "Any failure code",
+  "unit.seconds": "s",
+  "group.try": "Trial run",
+  "try.code": "Failure code",
+  "try.codeHint": "Paste a code from a real failure to see which rule matches.",
+  "try.message": "Error message",
+  "try.messageHint": "Paste the failure text, e.g. Concurrency limit exceeded for user, please retry later.",
+  "try.runAction": "Test match",
+  "try.idle": "No trial run yet.",
+  "try.matched": "Rule \u201C{id}\u201D matches; first wait is about {delay}s.",
+  "try.none": "No rule matches this failure.",
+  "try.failed": "Trial failed: the Host is not ready or the plugin was not reloaded.",
+  "group.recent": "Recent retries",
+  "recent.title": "Retries that actually ran",
+  "recent.hint": "The last 50, kept in Host memory and cleared when the plugin reloads.",
+  "recent.refresh": "Refresh",
+  "recent.clear": "Clear",
+  "recent.empty": "No retries yet.",
+  "recent.failed": "Read failed: the Host is not ready or the plugin was not reloaded.",
+  "recent.row": "Try {attempt}/{max} \xB7 waited {delay}s",
+  "status.loading": "Loading configuration\u2026",
+  "status.loadFailed": "Could not load: the Host is not ready or the plugin was not reloaded.",
+  "status.saving": "Saving\u2026",
+  "status.saved": "Saved",
+  "status.saveFailed": "Save failed: the Host is not ready, changes live only on this page."
+};
+
+// client/src/features/retry-guard/prefs.ts
+var RETRY_LIMITS = {
+  /** 重试次数上限。 */
+  maxRetries: 20,
+  /** 首次等待（秒）的范围。 */
+  initialDelaySec: { min: 1, max: 600 },
+  /** 单次等待封顶（秒）的范围。 */
+  maxDelaySec: { min: 1, max: 600 }
+};
+function newRetryRule() {
+  return {
+    id: `rule-${Date.now().toString(36)}`,
+    enabled: true,
+    code: "PI_AI_ERROR",
+    match: "",
+    maxRetries: 5,
+    initialDelayMs: 5e3,
+    maxDelayMs: 12e4,
+    jitterRatio: 0.2
+  };
+}
+function routeUrl2(path) {
+  const base = typeof document === "undefined" ? "http://dsh.internal/" : document.baseURI;
+  return new URL(`feature-hub/retry/${path}`, base).href;
+}
+async function loadRetryPrefs() {
+  try {
+    const response = await fetch(routeUrl2("prefs"), {
+      method: "GET",
+      headers: { accept: "application/json" }
+    });
+    if (!response.ok) return null;
+    const payload = await response.json();
+    if (payload.ok !== true || payload.prefs === void 0) return null;
+    return { stored: payload.stored === true, prefs: payload.prefs };
+  } catch (_error) {
+    return null;
+  }
+}
+async function saveRetryPrefs(prefs) {
+  try {
+    const response = await fetch(routeUrl2("prefs"), {
+      method: "POST",
+      headers: { "content-type": "application/json", accept: "application/json" },
+      body: JSON.stringify(prefs)
+    });
+    if (!response.ok) return null;
+    const payload = await response.json();
+    if (payload.ok !== true || payload.prefs === void 0) return null;
+    return payload.prefs;
+  } catch (_error) {
+    return null;
+  }
+}
+async function loadRetryEvents() {
+  try {
+    const response = await fetch(routeUrl2("events"), {
+      method: "GET",
+      headers: { accept: "application/json" }
+    });
+    if (!response.ok) return null;
+    const payload = await response.json();
+    if (payload.ok !== true || payload.events === void 0) return null;
+    return payload.events;
+  } catch (_error) {
+    return null;
+  }
+}
+async function clearRetryEvents() {
+  try {
+    const response = await fetch(routeUrl2("events"), {
+      method: "POST",
+      headers: { accept: "application/json" }
+    });
+    if (!response.ok) return false;
+    const payload = await response.json();
+    return payload.ok === true;
+  } catch (_error) {
+    return false;
+  }
+}
+async function simulateRetry(code, message) {
+  try {
+    const response = await fetch(routeUrl2("simulate"), {
+      method: "POST",
+      headers: { "content-type": "application/json", accept: "application/json" },
+      body: JSON.stringify({ code, message })
+    });
+    if (!response.ok) return null;
+    const payload = await response.json();
+    if (payload.ok !== true) return null;
+    return { matched: payload.matched ?? null };
+  } catch (_error) {
+    return null;
+  }
+}
+
+// client/src/features/retry-guard/styles.ts
+var styles6 = `
+/* ---- \u9876\u90E8\u8BF4\u660E\u4E0E\u7A7A\u6001 ---- */
+.fh-rg-note {
+  margin: 2px 2px 0;
+  color: var(--dsw-alias-label-secondary);
+  font-size: 12px;
+  line-height: 18px;
+}
+.fh-rg-empty {
+  margin: 4px 2px 6px;
+  color: var(--dsw-alias-label-secondary);
+  font-size: 12px;
+  line-height: 18px;
+}
+
+/* ---- \u64CD\u4F5C\u6309\u94AE\u7EC4\uFF08\u6DFB\u52A0\u89C4\u5219 / \u5237\u65B0 / \u6E05\u7A7A\uFF09 ---- */
+.fh-rg-actions { display: inline-flex; align-items: center; gap: 8px; }
+
+/* ---- \u8F93\u5165\u6846 + \u65C1\u8FB9\u7684\u5C0F\u6309\u94AE\uFF08\u300C\u81EA\u5B9A\u4E49\u300D\u65F6\u5207\u56DE\u4E0B\u62C9\uFF09 ---- */
+.fh-rg-inline {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+}
+
+/* ---- \u4E00\u6761\u89C4\u5219\uFF1A\u81EA\u5E26\u63CF\u8FB9\u7684\u5C0F\u6846\uFF0C\u505C\u7528\u65F6\u5706\u70B9\u53D8\u7070 ---- */
+.fh-rg-rule {
+  margin: 8px 0 2px;
+  padding: 4px 10px 2px;
+  border-radius: 14px;
+  border: 1px solid var(--dsw-alias-border-l2);
+  background: color-mix(in srgb, var(--dsw-alias-label-primary) 3%, transparent);
+}
+.fh-rg-rule-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 2px 0 4px;
+}
+.fh-rg-rule-title {
+  flex: none;
+  color: var(--dsw-alias-label-primary);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 18px;
+}
+.fh-rg-rule-title::before {
+  content: '';
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-right: 6px;
+  border-radius: 50%;
+  background: var(--fh-tone-violet);
+  vertical-align: middle;
+}
+.fh-rg-rule[data-on='false'] .fh-rg-rule-title::before {
+  background: var(--dsw-alias-label-secondary);
+  opacity: 0.55;
+}
+.fh-rg-rule-code {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin-right: auto;
+  color: var(--dsw-alias-label-secondary);
+  font-size: 11px;
+  line-height: 18px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ---- \u6700\u8FD1\u89E6\u53D1\u5217\u8868 ---- */
+.fh-rg-events {
+  list-style: none;
+  margin: 4px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.fh-rg-event {
+  display: grid;
+  grid-template-columns: 62px 132px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 8px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--dsw-alias-label-primary) 4%, transparent);
+  font-size: 12px;
+  line-height: 18px;
+}
+.fh-rg-event-time {
+  color: var(--dsw-alias-label-secondary);
+  font-variant-numeric: tabular-nums;
+}
+.fh-rg-event-code {
+  color: var(--dsw-alias-label-primary);
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.fh-rg-event-message {
+  color: var(--dsw-alias-label-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.fh-rg-event-meta {
+  color: var(--dsw-alias-label-secondary);
+  white-space: nowrap;
+}
+
+/* ---- \u4FDD\u5B58\u72B6\u6001\u884C ---- */
+.fh-rg-status {
+  margin: 8px 2px 0;
+  min-height: 18px;
+  color: var(--dsw-alias-label-secondary);
+  font-size: 11px;
+  line-height: 18px;
+}
+
+/* ---- \u7A84\u5C4F\uFF1A\u8BB0\u5F55\u6362\u6210\u5355\u5217\uFF0C\u907F\u514D\u56DB\u5217\u6324\u6210\u4E00\u6761\u7F1D ---- */
+@media (max-width: 560px) {
+  .fh-rg-event { grid-template-columns: minmax(0, 1fr); }
+}
+`;
+
+// client/src/features/retry-guard/settings.ts
+var { useEffect: useEffect8, useRef: useRef4, useState: useState11 } = React;
+var SAVE_DEBOUNCE_MS = 400;
+var verificationSeed = null;
+function seedRetryGuardPrefs(prefs) {
+  verificationSeed = prefs;
+}
+var CODE_PRESETS = [
+  "PI_AI_ERROR",
+  "RATE_LIMIT",
+  "SERVER",
+  "TIMEOUT",
+  "TRANSPORT",
+  "EMPTY_RESPONSE"
+];
+var MATCH_PRESETS = [
+  "concurrency limit",
+  "rate limit",
+  "overloaded",
+  "temporarily unavailable"
+];
+var CUSTOM_CHOICE = "\0custom";
+function secondsOf(delayMs) {
+  return Math.max(1, Math.round(delayMs / 1e3));
+}
+function clockOf(time) {
+  return new Date(time).toTimeString().slice(0, 8);
+}
+function RetryGuardSettings(props) {
+  const { t } = props;
+  const [prefs, setPrefs] = useState11(verificationSeed);
+  const [loadFailed, setLoadFailed] = useState11(false);
+  const [saveState, setSaveState] = useState11("idle");
+  const [events, setEvents] = useState11([]);
+  const [eventsFailed, setEventsFailed] = useState11(false);
+  const [tryCode, setTryCode] = useState11("PI_AI_ERROR");
+  const [tryMessage, setTryMessage] = useState11("");
+  const [simulation, setSimulation] = useState11(null);
+  const [customFields, setCustomFields] = useState11({});
+  const saveTimer = useRef4(null);
+  const pendingPrefs = useRef4(null);
+  const saveChain = useRef4(Promise.resolve());
+  useEffect8(() => {
+    let cancelled = false;
+    void (async () => {
+      const loaded = await loadRetryPrefs();
+      if (cancelled) return;
+      if (loaded === null) {
+        setLoadFailed(true);
+        return;
+      }
+      setPrefs(loaded.prefs);
+      const records = await loadRetryEvents();
+      if (cancelled) return;
+      if (records === null) {
+        setEventsFailed(true);
+        return;
+      }
+      setEvents(records);
+    })();
+    return () => {
+      cancelled = true;
+      if (saveTimer.current === null) return;
+      clearTimeout(saveTimer.current);
+      saveTimer.current = null;
+      const pending = pendingPrefs.current;
+      if (pending !== null) void saveRetryPrefs(pending);
+    };
+  }, []);
+  const commit = (next) => {
+    setPrefs(next);
+    pendingPrefs.current = next;
+    setSaveState("saving");
+    if (saveTimer.current !== null) clearTimeout(saveTimer.current);
+    saveTimer.current = setTimeout(() => {
+      saveTimer.current = null;
+      pendingPrefs.current = null;
+      saveChain.current = saveChain.current.then(async () => {
+        const saved = await saveRetryPrefs(next);
+        setSaveState(saved === null ? "failed" : "saved");
+      });
+    }, SAVE_DEBOUNCE_MS);
+  };
+  const updateRule = (id, patch) => {
+    if (prefs === null) return;
+    commit({ ...prefs, rules: prefs.rules.map((rule) => rule.id === id ? { ...rule, ...patch } : rule) });
+  };
+  const removeRule = (id) => {
+    if (prefs === null) return;
+    commit({ ...prefs, rules: prefs.rules.filter((rule) => rule.id !== id) });
+  };
+  const isCustomField = (rule, field) => {
+    const explicit = customFields[`${rule.id}:${field}`];
+    if (explicit !== void 0) return explicit;
+    const value = field === "code" ? rule.code : rule.match;
+    if (value === "") return false;
+    return !(field === "code" ? CODE_PRESETS : MATCH_PRESETS).includes(value);
+  };
+  const markCustom = (rule, field, custom) => {
+    setCustomFields((current) => ({ ...current, [`${rule.id}:${field}`]: custom }));
+  };
+  const backToPresets = (rule, field) => {
+    markCustom(rule, field, false);
+    if (field === "code") {
+      if (rule.code !== "" && !CODE_PRESETS.includes(rule.code)) {
+        updateRule(rule.id, { code: CODE_PRESETS[0] ?? "" });
+      }
+      return;
+    }
+    if (rule.match !== "" && !MATCH_PRESETS.includes(rule.match)) {
+      updateRule(rule.id, { match: "" });
+    }
+  };
+  const addRule = () => {
+    if (prefs === null) return;
+    commit({ ...prefs, rules: [...prefs.rules, newRetryRule()] });
+  };
+  const refreshEvents = () => {
+    void (async () => {
+      const records = await loadRetryEvents();
+      if (records === null) {
+        setEventsFailed(true);
+        return;
+      }
+      setEventsFailed(false);
+      setEvents(records);
+    })();
+  };
+  const clearEvents = () => {
+    void (async () => {
+      const cleared = await clearRetryEvents();
+      if (!cleared) {
+        setEventsFailed(true);
+        return;
+      }
+      setEventsFailed(false);
+      setEvents([]);
+    })();
+  };
+  const runSimulation = () => {
+    void (async () => {
+      const result = await simulateRetry(tryCode, tryMessage);
+      if (result === null) {
+        setSimulation({ kind: "failed" });
+        return;
+      }
+      setSimulation(result.matched === null ? { kind: "none" } : { kind: "matched", value: result.matched });
+    })();
+  };
+  const simulationText = () => {
+    if (simulation === null) return t("try.idle");
+    if (simulation.kind === "failed") return t("try.failed");
+    if (simulation.kind === "none") return t("try.none");
+    return t("try.matched", {
+      id: simulation.value.ruleId,
+      delay: String(secondsOf(simulation.value.delayMs))
+    });
+  };
+  const saveText = () => {
+    if (saveState === "saving") return t("status.saving");
+    if (saveState === "saved") return t("status.saved");
+    if (saveState === "failed") return t("status.saveFailed");
+    return "";
+  };
+  if (prefs === null) {
+    return h(SettingsRow, {
+      label: t("status.loading"),
+      hint: loadFailed ? t("status.loadFailed") : t("note.wait")
+    });
+  }
+  return h(
+    React.Fragment,
+    null,
+    h(
+      SettingsRow,
+      { hero: true, label: t("guard.enabled"), hint: t("guard.enabledHint") },
+      h(SettingsSwitch, {
+        label: t("guard.enabled"),
+        checked: prefs.enabled,
+        onChange: (value) => {
+          commit({ ...prefs, enabled: value });
+        }
+      })
+    ),
+    h("p", { className: "fh-rg-note" }, t("note.wait")),
+    h(
+      SettingsGroup,
+      { title: t("group.rules") },
+      prefs.rules.length === 0 ? h("p", { className: "fh-rg-empty" }, t("rules.empty")) : null,
+      prefs.rules.map(
+        (rule, index) => h(
+          "div",
+          {
+            key: rule.id,
+            className: "fh-rg-rule",
+            "data-on": rule.enabled ? "true" : "false"
+          },
+          h(
+            "div",
+            { className: "fh-rg-rule-head" },
+            h("span", { className: "fh-rg-rule-title" }, t("rule.title", { n: String(index + 1) })),
+            h("span", { className: "fh-rg-rule-code" }, rule.code === "" ? t("rule.anyCode") : rule.code),
+            h(SettingsSwitch, {
+              label: t("rule.enabled"),
+              checked: rule.enabled,
+              onChange: (value) => {
+                updateRule(rule.id, { enabled: value });
+              }
+            }),
+            h(
+              SettingsButton,
+              {
+                variant: "danger",
+                title: t("rule.remove"),
+                onClick: () => {
+                  removeRule(rule.id);
+                }
+              },
+              t("rule.remove")
+            )
+          ),
+          h(
+            SettingsRow,
+            { label: t("rule.code"), hint: t("rule.codeHint") },
+            isCustomField(rule, "code") ? h(
+              "div",
+              { className: "fh-rg-inline" },
+              h(SettingsInput, {
+                label: t("rule.code"),
+                value: rule.code,
+                placeholder: "PI_AI_ERROR",
+                maxLength: 40,
+                onChange: (value) => {
+                  updateRule(rule.id, { code: value.toUpperCase() });
+                }
+              }),
+              h(
+                SettingsButton,
+                {
+                  title: t("preset.back"),
+                  onClick: () => {
+                    backToPresets(rule, "code");
+                  }
+                },
+                t("preset.backShort")
+              )
+            ) : h(SettingsSelect, {
+              label: t("rule.code"),
+              value: rule.code,
+              options: [
+                { value: "", label: t("preset.any") },
+                ...CODE_PRESETS.map((code) => ({ value: code, label: code })),
+                { value: CUSTOM_CHOICE, label: t("preset.custom") }
+              ],
+              onChange: (value) => {
+                if (value === CUSTOM_CHOICE) {
+                  markCustom(rule, "code", true);
+                  return;
+                }
+                updateRule(rule.id, { code: value });
+              }
+            })
+          ),
+          h(
+            SettingsRow,
+            { label: t("rule.match"), hint: t("rule.matchHint") },
+            isCustomField(rule, "match") ? h(
+              "div",
+              { className: "fh-rg-inline" },
+              h(SettingsInput, {
+                label: t("rule.match"),
+                value: rule.match,
+                placeholder: "concurrency limit",
+                maxLength: 200,
+                onChange: (value) => {
+                  updateRule(rule.id, { match: value });
+                }
+              }),
+              h(
+                SettingsButton,
+                {
+                  title: t("preset.back"),
+                  onClick: () => {
+                    backToPresets(rule, "match");
+                  }
+                },
+                t("preset.backShort")
+              )
+            ) : h(SettingsSelect, {
+              label: t("rule.match"),
+              value: rule.match,
+              options: [
+                { value: "", label: t("preset.any") },
+                ...MATCH_PRESETS.map((match) => ({ value: match, label: match })),
+                { value: CUSTOM_CHOICE, label: t("preset.custom") }
+              ],
+              onChange: (value) => {
+                if (value === CUSTOM_CHOICE) {
+                  markCustom(rule, "match", true);
+                  return;
+                }
+                updateRule(rule.id, { match: value });
+              }
+            })
+          ),
+          h(
+            SettingsRow,
+            { label: t("rule.maxRetries"), hint: t("rule.maxRetriesHint") },
+            h(SettingsStepper, {
+              label: t("rule.maxRetries"),
+              value: rule.maxRetries,
+              min: 0,
+              max: RETRY_LIMITS.maxRetries,
+              onChange: (value) => {
+                updateRule(rule.id, { maxRetries: value });
+              }
+            })
+          ),
+          h(
+            SettingsRow,
+            { label: t("rule.initialDelay"), hint: t("rule.initialDelayHint") },
+            h(SettingsStepper, {
+              label: t("rule.initialDelay"),
+              value: secondsOf(rule.initialDelayMs),
+              min: RETRY_LIMITS.initialDelaySec.min,
+              max: RETRY_LIMITS.initialDelaySec.max,
+              step: 1,
+              unit: t("unit.seconds"),
+              onChange: (value) => {
+                updateRule(rule.id, {
+                  initialDelayMs: value * 1e3,
+                  maxDelayMs: Math.max(rule.maxDelayMs, value * 1e3)
+                });
+              }
+            })
+          ),
+          h(
+            SettingsRow,
+            { label: t("rule.maxDelay"), hint: t("rule.maxDelayHint") },
+            h(SettingsStepper, {
+              label: t("rule.maxDelay"),
+              value: secondsOf(rule.maxDelayMs),
+              min: RETRY_LIMITS.maxDelaySec.min,
+              max: RETRY_LIMITS.maxDelaySec.max,
+              step: 10,
+              unit: t("unit.seconds"),
+              onChange: (value) => {
+                updateRule(rule.id, { maxDelayMs: Math.max(value * 1e3, rule.initialDelayMs) });
+              }
+            })
+          )
+        )
+      ),
+      h(
+        "div",
+        { className: "fh-rg-actions" },
+        h(SettingsButton, { variant: "soft", onClick: addRule }, t("rule.add"))
+      )
+    ),
+    h(
+      SettingsGroup,
+      { title: t("group.try") },
+      h(
+        SettingsRow,
+        { label: t("try.code"), hint: t("try.codeHint") },
+        h(SettingsInput, {
+          label: t("try.code"),
+          value: tryCode,
+          placeholder: "PI_AI_ERROR",
+          maxLength: 40,
+          onChange: (value) => {
+            setTryCode(value.toUpperCase());
+            setSimulation(null);
+          }
+        })
+      ),
+      h(
+        SettingsRow,
+        { label: t("try.message"), hint: t("try.messageHint") },
+        h(SettingsInput, {
+          label: t("try.message"),
+          value: tryMessage,
+          placeholder: "Concurrency limit exceeded for user",
+          maxLength: 200,
+          onChange: (value) => {
+            setTryMessage(value);
+            setSimulation(null);
+          }
+        })
+      ),
+      h(
+        SettingsRow,
+        { label: t("try.runAction"), hint: simulationText() },
+        h(SettingsButton, { variant: "soft", onClick: runSimulation }, t("try.runAction"))
+      )
+    ),
+    h(
+      SettingsGroup,
+      { title: t("group.recent") },
+      h(
+        SettingsRow,
+        { label: t("recent.title"), hint: t("recent.hint") },
+        h(
+          "div",
+          { className: "fh-rg-actions" },
+          h(SettingsButton, { onClick: refreshEvents }, t("recent.refresh")),
+          h(SettingsButton, { onClick: clearEvents }, t("recent.clear"))
+        )
+      ),
+      eventsFailed ? h("p", { className: "fh-rg-empty" }, t("recent.failed")) : events.length === 0 ? h("p", { className: "fh-rg-empty" }, t("recent.empty")) : h(
+        "ul",
+        { className: "fh-rg-events" },
+        events.map(
+          (event) => h(
+            "li",
+            { key: `${event.time}-${event.ruleId}-${event.attempt}`, className: "fh-rg-event" },
+            h("span", { className: "fh-rg-event-time" }, clockOf(event.time)),
+            h("span", { className: "fh-rg-event-code" }, event.code),
+            h("span", { className: "fh-rg-event-message" }, event.message),
+            h(
+              "span",
+              { className: "fh-rg-event-meta" },
+              t("recent.row", {
+                attempt: String(event.attempt),
+                max: String(event.maxRetries),
+                delay: String(secondsOf(event.delayMs))
+              })
+            )
+          )
+        )
+      )
+    ),
+    h("p", { className: "fh-rg-status" }, saveText())
+  );
+}
+var retryGuardSettings = {
+  id: RETRY_GUARD_ID,
+  order: 40,
+  locale: { ns: RETRY_GUARD_NS, dicts: { zh: zh7, en: en7 } },
+  styles: styles6,
+  component: RetryGuardSettings,
+  icon: SettingsLoopIcon,
+  tone: "violet"
+};
+
 // client/src/lib/dom.ts
 function installStyles(css) {
   const element = document.createElement("style");
@@ -6701,11 +7615,13 @@ body[data-ds-dark-theme] {
 `;
 
 // client/src/features/settings/styles.ts
-var styles6 = `
+var styles7 = `
 .fh-set {
   max-width: 720px;
   padding: 2px 0 10px;
   color: var(--dsw-alias-label-primary);
+  /* \u6807\u7B7E\u680F\u6309\u300C\u5185\u5BB9\u5217\u5BBD\u5EA6\u300D\u6392\u7248\uFF0C\u800C\u4E0D\u662F\u6309\u89C6\u53E3\uFF1A\u8BBE\u7F6E\u5BF9\u8BDD\u6846\u7684\u5BBD\u7A84\u624D\u662F\u51B3\u5B9A\u56E0\u7D20\u3002 */
+  container-type: inline-size;
 }
 .fh-set, .fh-set *, .fh-set *::before, .fh-set *::after { box-sizing: border-box; }
 
@@ -6761,14 +7677,22 @@ var styles6 = `
 }
 
 /* ---- \u6807\u7B7E\u9875\uFF1A\u4E00\u4E2A\u529F\u80FD\u4E00\u4E2A\u6807\u7B7E\uFF0C\u53EA\u6709\u5F53\u524D\u6807\u7B7E\u7684\u5361\u7247\u53EF\u89C1 ---- */
+/* \u6807\u7B7E\u6570\u4F1A\u968F\u529F\u80FD\u589E\u51CF\uFF08\u505C\u7528\u4E00\u4E2A\u529F\u80FD\u5C31\u5C11\u4E00\u4E2A\uFF09\uFF0C\u6240\u4EE5\u8FD9\u91CC\u4E0D\u5047\u8BBE"\u4E00\u5171\u51E0\u4E2A"\uFF1A
+   - \u5E38\u89C4\u5BBD\u5EA6\uFF08\u8BBE\u7F6E\u5217 \u2264 690px\uFF09\u4E00\u884C\u56FA\u5B9A\u4E09\u4E2A\uFF1A6 \u4E2A\u529F\u80FD\u6B63\u597D\u4E24\u884C\uFF0C5 \u4E2A\u5C31\u662F 3 + 2\uFF0C
+     \u4E24\u884C\u5404\u81EA\u5C45\u4E2D\uFF0C\u4E0D\u4F1A\u51FA\u73B0"\u6700\u540E\u4E00\u4E2A\u88AB\u62C9\u6210\u901A\u680F"\u7684\u574F\u6837\u5B50\uFF1B
+   - \u5217\u5BBD\u591F 690px \u4EE5\u4E0A\u65F6\u56DE\u5230\u81EA\u7136\u5BBD\u5EA6\u4E00\u884C\u6392\u5F00\uFF08.fh-set \u4E0A\u9650 720px\uFF0C6 \u4E2A\u6807\u7B7E
+     \u7EA6 684px\uFF0C\u653E\u5F97\u4E0B\uFF09\u3002
+   \u4E4B\u524D\u7528\u7684 flex-grow: 1 \u624D\u662F\u622A\u56FE\u91CC\u90A3\u4E2A\u95EE\u9898\u7684\u6839\u56E0\uFF1A\u6362\u884C\u540E\u5269\u4E0B\u7684\u90A3\u4E2A\u6807\u7B7E
+   \u5403\u5230\u6574\u884C\u7684\u5269\u4F59\u7A7A\u95F4\uFF0C\u957F\u6210\u4E00\u6761\u901A\u680F\u3002 */
 .fh-set-tabs {
   display: flex;
   flex-wrap: wrap;
+  justify-content: center;
   gap: 6px;
   margin: 0 2px 12px;
 }
 .fh-set-tab {
-  flex: 1 1 auto;
+  flex: 0 0 calc((100% - 12px) / 3 - 0.5px);
   min-width: 0;
   display: flex;
   align-items: center;
@@ -6824,6 +7748,10 @@ var styles6 = `
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+/* \u5185\u5BB9\u5217\u591F\u5BBD\u65F6\uFF0C\u6807\u7B7E\u56DE\u5230\u81EA\u7136\u5BBD\u5EA6\u3001\u4E00\u884C\u6392\u5F00\uFF08\u5BF9\u8BDD\u5BBD\u5C4F/\u5927\u5BF9\u8BDD\u6846\u7684\u60C5\u51B5\uFF09\u3002 */
+@container (min-width: 690px) {
+  .fh-set-tab { flex: 0 1 auto; }
 }
 
 /* ---- \u5361\u7247 ---- */
@@ -7047,6 +7975,53 @@ var styles6 = `
   line-height: 18px;
 }
 
+/* ---- \u6587\u672C\u8F93\u5165\u6846\uFF08\u4E0E\u6B65\u8FDB\u5668\u540C\u9AD8\u540C\u5706\u89D2\uFF09 ---- */
+.fh-set-input {
+  width: 232px;
+  max-width: 100%;
+  height: 32px;
+  padding: 0 10px;
+  border-radius: 10px;
+  border: 1px solid color-mix(in srgb, var(--dsw-alias-label-primary) 16%, transparent);
+  background: var(--dsw-alias-bg-layer-1);
+  color: var(--dsw-alias-label-primary);
+  font: inherit;
+  font-size: 13px;
+  line-height: 18px;
+  outline: none;
+}
+.fh-set-input::placeholder { color: var(--dsw-alias-label-secondary); opacity: 0.75; }
+.fh-set-input:hover:not(:disabled) {
+  border-color: color-mix(in srgb, var(--dsw-alias-label-primary) 26%, transparent);
+}
+.fh-set-input:focus-visible {
+  border-color: color-mix(in srgb, var(--fh-set-accent) 60%, transparent);
+}
+.fh-set-input:disabled { opacity: 0.5; cursor: default; }
+
+/* ---- \u4E0B\u62C9\u9009\u62E9\uFF08\u4E0E\u8F93\u5165\u6846\u540C\u9AD8\u540C\u5706\u89D2\uFF0C\u4FDD\u7559\u539F\u751F\u7BAD\u5934\uFF09 ---- */
+.fh-set-select {
+  width: 190px;
+  max-width: 100%;
+  height: 32px;
+  padding: 0 8px;
+  border-radius: 10px;
+  border: 1px solid color-mix(in srgb, var(--dsw-alias-label-primary) 16%, transparent);
+  background: var(--dsw-alias-bg-layer-1);
+  color: var(--dsw-alias-label-primary);
+  font: inherit;
+  font-size: 13px;
+  line-height: 18px;
+  cursor: pointer;
+}
+.fh-set-select:hover:not(:disabled) {
+  border-color: color-mix(in srgb, var(--dsw-alias-label-primary) 26%, transparent);
+}
+.fh-set-select:focus-visible {
+  border-color: color-mix(in srgb, var(--fh-set-accent) 60%, transparent);
+  outline: none;
+}
+
 /* ---- \u6ED1\u6746 ---- */
 .fh-set-slider { display: inline-flex; align-items: center; gap: 10px; }
 .fh-set-range {
@@ -7211,7 +8186,7 @@ var styles6 = `
   .fh-set-row { flex-direction: column; align-items: stretch; gap: 8px; }
   .fh-set-control { justify-content: flex-end; }
   .fh-set-hero-count { display: none; }
-  .fh-set-tab { flex-basis: calc(50% - 3px); }
+  .fh-set-tab { flex: 0 0 calc(50% - 3px); }
   .fh-set-slider { width: 100%; }
   .fh-set-range { flex: 1 1 auto; width: auto; }
 }
@@ -7221,14 +8196,14 @@ var styles6 = `
 `;
 
 // client/src/features/settings/locale.ts
-var zh7 = {
+var zh8 = {
   title: "\u529F\u80FD\u96C6",
   subtitle: "\u4FA7\u8FB9\u680F\u3001\u8F93\u5165\u6846\u4E0E\u4EFB\u52A1\u63D0\u9192\u7684\u504F\u597D\u90FD\u96C6\u4E2D\u5728\u8FD9\u91CC\uFF0C\u6539\u5B8C\u7ACB\u5373\u751F\u6548\u3002",
   count: "{n} \u9879\u529F\u80FD",
   "tabs.label": "\u529F\u80FD\u5206\u7EC4",
   "saved.auto": "\u6539\u52A8\u5373\u65F6\u751F\u6548\uFF0C\u65E0\u9700\u4FDD\u5B58"
 };
-var en7 = {
+var en8 = {
   title: "Feature hub",
   subtitle: "Preferences for the sidebar, composer, and task reminders \u2014 changes apply immediately.",
   count: "{n} features",
@@ -7237,7 +8212,7 @@ var en7 = {
 };
 
 // client/src/features/settings/index.ts
-var { useRef: useRef3, useState: useState11 } = React;
+var { useRef: useRef5, useState: useState12 } = React;
 var SETTINGS_NS = "feature-hub.settings";
 var ACTIVE_TAB_KEY = "dsh-feature-hub.settings.active-tab";
 function readActiveTab() {
@@ -7275,8 +8250,8 @@ function FeatureHubSettingsIcon(props) {
 function FeatureHubSettings(props) {
   const { t, panels } = props;
   const ordered = (panels ?? []).filter((panel) => panel !== void 0 && panel !== null).slice().sort((left, right) => (left.order || 0) - (right.order || 0));
-  const [activeId, setActiveId] = useState11(readActiveTab);
-  const tabRefs = useRef3([]);
+  const [activeId, setActiveId] = useState12(readActiveTab);
+  const tabRefs = useRef5([]);
   const showTabs = ordered.length > 1;
   const activePanel = ordered.find((panel) => panel.id === activeId) ?? ordered[0];
   const selectTab = (id) => {
@@ -7395,8 +8370,8 @@ function FeatureHubSettings(props) {
 var featureHubSettings = {
   id: "feature-hub",
   order: 60,
-  locale: { ns: SETTINGS_NS, dicts: { zh: zh7, en: en7 } },
-  styles: styles6,
+  locale: { ns: SETTINGS_NS, dicts: { zh: zh8, en: en8 } },
+  styles: styles7,
   component: FeatureHubSettings,
   icon: FeatureHubSettingsIcon
 };
@@ -7417,12 +8392,13 @@ var inject = [
 var SECTIONS = [recentTasksSection];
 var CONTROLS = [gitBranchFeature];
 var RIGHT_CONTROLS = [compactContextFeature];
-var DOCKS = [tokenUsageFeature];
+var DOCKS = [composerResizeFeature];
 var SETTINGS = [
   recentTasksSettings,
   compactContextSettings,
-  tokenUsageSettings,
-  taskNotifySettings
+  composerResizeSettings,
+  taskNotifySettings,
+  retryGuardSettings
 ];
 function enabledOf(list) {
   return list.filter((item) => item !== void 0 && item !== null && item.enabled !== false);

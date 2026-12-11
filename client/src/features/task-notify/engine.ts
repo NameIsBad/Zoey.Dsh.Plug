@@ -173,6 +173,56 @@ export function noticeDetailText(notice: TaskNotice, t: Translate): string {
 }
 
 /**
+ * 从目录路径里取项目名。
+ *
+ * 客户端拿不到 `node:path`，因此按两种分隔符切分，取最后一段非空目录。
+ * @param cwd 会话的工作目录；未知时为 undefined。
+ * @returns 项目名；路径为空或取不到时返回空串。
+ */
+function projectNameOf(cwd: string | undefined): string {
+  if (cwd === undefined) return ''
+  const parts = cwd.split(/[\\/]+/).filter((part) => part !== '')
+  return parts.length === 0 ? '' : (parts[parts.length - 1] ?? '')
+}
+
+/**
+ * 一个候选展示名是不是「机器名」。
+ *
+ * 宿主在没有标题、也没有目录时，会把会话 id 原样（或加前缀）当展示名；
+ * 那种字符串是给程序定位用的，塞进通知里只会让人看到一串 UUID。
+ * @param value 候选展示名。
+ * @param id 会话 id。
+ * @returns 含会话 id 或本身形如 `session-<uuid>` 时返回 true。
+ */
+function looksMachineNamed(value: string, id: string): boolean {
+  if (value === '') return false
+  return value.includes(id) || /^session-[0-9a-f]{8}-/i.test(value)
+}
+
+/**
+ * 取一个会话在提醒里显示的名字。
+ *
+ * 优先级：持久化标题 → 投影标题 → 宿主展示名（仅当不像机器名）→ 项目名 →
+ * 兜底文案。通知是给人看的，宁可显示项目名，也不要显示会话 id。
+ * @param row 会话列表里的一行；列表未就绪时为 undefined。
+ * @param fallback 全都取不到时的文案（已本地化）。
+ * @returns 可读的会话名。
+ */
+export function noticeTitleOf(row: SessionSummary | undefined, fallback: string): string {
+  if (row === undefined) return fallback
+  const candidates: string[] = []
+  if (typeof row.title === 'string') candidates.push(row.title.trim())
+  const projected = row.projectionValues?.['title']
+  if (typeof projected === 'string') candidates.push(projected.trim())
+  if (typeof row.displayTitle === 'string') candidates.push(row.displayTitle.trim())
+  for (const candidate of candidates) {
+    if (candidate !== '' && !looksMachineNamed(candidate, row.id)) return candidate
+  }
+  const project = projectNameOf(row.cwd)
+  return project === '' ? fallback : project
+}
+
+/**
  * 组装系统通知正文：会话标题 + 补充说明。
  * @param notice 提醒。
  * @param t 本功能的翻译函数。
@@ -335,8 +385,7 @@ export function createTaskNotifyEngine(ctx: ClientContext, t: Translate): TaskNo
     if (now - (recent.get(stamp) ?? 0) < DEDUPE_MS) return
     recent.set(stamp, now)
     pruneRecent(now)
-    const title =
-      row === undefined ? t('session.fallback') : row.displayTitle || row.title || t('session.fallback')
+    const title = noticeTitleOf(row, t('session.fallback'))
     sequence += 1
     const notice: TaskNotice = {
       id: `fh-notice-${String(sequence)}`,

@@ -61,18 +61,6 @@ export function SettingsCompressIcon(props: SettingsIconProps): ReactElement {
   )
 }
 
-/** 仪表盘：用量状态条。 */
-export function SettingsGaugeIcon(props: SettingsIconProps): ReactElement {
-  return (
-    <Glyph {...props}>
-      <path d="M4 17.4a9 9 0 1 1 16 0" />
-      <path d="m12 13.4 4.2-4.2" />
-      <circle cx={12} cy={14.2} r={1.3} fill="currentColor" stroke="none" />
-      <path d="M5.4 20.2h13.2" opacity={0.55} />
-    </Glyph>
-  )
-}
-
 /** 铃铛：任务提醒。 */
 export function SettingsBellIcon(props: SettingsIconProps): ReactElement {
   return (
@@ -80,6 +68,29 @@ export function SettingsBellIcon(props: SettingsIconProps): ReactElement {
       <path d="M6.4 10.2a5.6 5.6 0 0 1 11.2 0c0 3.4 1.2 4.8 1.8 5.5.4.4.1 1.1-.4 1.1H5c-.5 0-.8-.7-.4-1.1.6-.7 1.8-2.1 1.8-5.5Z" />
       <path d="M10.2 20.1a2 2 0 0 0 3.6 0" />
       <path d="M12 3.2v1" opacity={0.55} />
+    </Glyph>
+  )
+}
+
+/** 首尾相接的双箭头：失败重试。 */
+export function SettingsLoopIcon(props: SettingsIconProps): ReactElement {
+  return (
+    <Glyph {...props}>
+      <path d="M19.6 9.4A7.8 7.8 0 0 0 5.4 8" />
+      <path d="M19.6 4.4v5h-5" />
+      <path d="M4.4 14.6A7.8 7.8 0 0 0 18.6 16" />
+      <path d="M4.4 19.6v-5h5" />
+    </Glyph>
+  )
+}
+
+/** 上下双向箭头夹住一条横线：拖动调整输入框高度。 */
+export function SettingsResizeIcon(props: SettingsIconProps): ReactElement {
+  return (
+    <Glyph {...props}>
+      <path d="M12 3.2v5.2M9.4 5.8 12 3.2l2.6 2.6" />
+      <path d="M4.6 12h14.8" />
+      <path d="M12 20.8v-5.2M9.4 18.2 12 20.8l2.6-2.6" />
     </Glyph>
   )
 }

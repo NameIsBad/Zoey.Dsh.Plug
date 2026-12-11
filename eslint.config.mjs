@@ -45,6 +45,9 @@ export default tseslint.config(
         console: 'readonly',
         setTimeout: 'readonly',
         clearTimeout: 'readonly',
+        // 自检脚本直接构造取消信号来驱动 waterfall 监听（Host 与浏览器都有它们）。
+        AbortController: 'readonly',
+        AbortSignal: 'readonly',
         setInterval: 'readonly',
         clearInterval: 'readonly',
         requestAnimationFrame: 'readonly',

@@ -17,6 +17,8 @@ export const styles = `
   max-width: 720px;
   padding: 2px 0 10px;
   color: var(--dsw-alias-label-primary);
+  /* 标签栏按「内容列宽度」排版，而不是按视口：设置对话框的宽窄才是决定因素。 */
+  container-type: inline-size;
 }
 .fh-set, .fh-set *, .fh-set *::before, .fh-set *::after { box-sizing: border-box; }
 
@@ -72,14 +74,22 @@ export const styles = `
 }
 
 /* ---- 标签页：一个功能一个标签，只有当前标签的卡片可见 ---- */
+/* 标签数会随功能增减（停用一个功能就少一个），所以这里不假设"一共几个"：
+   - 常规宽度（设置列 ≤ 690px）一行固定三个：6 个功能正好两行，5 个就是 3 + 2，
+     两行各自居中，不会出现"最后一个被拉成通栏"的坏样子；
+   - 列宽够 690px 以上时回到自然宽度一行排开（.fh-set 上限 720px，6 个标签
+     约 684px，放得下）。
+   之前用的 flex-grow: 1 才是截图里那个问题的根因：换行后剩下的那个标签
+   吃到整行的剩余空间，长成一条通栏。 */
 .fh-set-tabs {
   display: flex;
   flex-wrap: wrap;
+  justify-content: center;
   gap: 6px;
   margin: 0 2px 12px;
 }
 .fh-set-tab {
-  flex: 1 1 auto;
+  flex: 0 0 calc((100% - 12px) / 3 - 0.5px);
   min-width: 0;
   display: flex;
   align-items: center;
@@ -135,6 +145,10 @@ export const styles = `
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+/* 内容列够宽时，标签回到自然宽度、一行排开（对话宽屏/大对话框的情况）。 */
+@container (min-width: 690px) {
+  .fh-set-tab { flex: 0 1 auto; }
 }
 
 /* ---- 卡片 ---- */
@@ -358,6 +372,53 @@ export const styles = `
   line-height: 18px;
 }
 
+/* ---- 文本输入框（与步进器同高同圆角） ---- */
+.fh-set-input {
+  width: 232px;
+  max-width: 100%;
+  height: 32px;
+  padding: 0 10px;
+  border-radius: 10px;
+  border: 1px solid color-mix(in srgb, var(--dsw-alias-label-primary) 16%, transparent);
+  background: var(--dsw-alias-bg-layer-1);
+  color: var(--dsw-alias-label-primary);
+  font: inherit;
+  font-size: 13px;
+  line-height: 18px;
+  outline: none;
+}
+.fh-set-input::placeholder { color: var(--dsw-alias-label-secondary); opacity: 0.75; }
+.fh-set-input:hover:not(:disabled) {
+  border-color: color-mix(in srgb, var(--dsw-alias-label-primary) 26%, transparent);
+}
+.fh-set-input:focus-visible {
+  border-color: color-mix(in srgb, var(--fh-set-accent) 60%, transparent);
+}
+.fh-set-input:disabled { opacity: 0.5; cursor: default; }
+
+/* ---- 下拉选择（与输入框同高同圆角，保留原生箭头） ---- */
+.fh-set-select {
+  width: 190px;
+  max-width: 100%;
+  height: 32px;
+  padding: 0 8px;
+  border-radius: 10px;
+  border: 1px solid color-mix(in srgb, var(--dsw-alias-label-primary) 16%, transparent);
+  background: var(--dsw-alias-bg-layer-1);
+  color: var(--dsw-alias-label-primary);
+  font: inherit;
+  font-size: 13px;
+  line-height: 18px;
+  cursor: pointer;
+}
+.fh-set-select:hover:not(:disabled) {
+  border-color: color-mix(in srgb, var(--dsw-alias-label-primary) 26%, transparent);
+}
+.fh-set-select:focus-visible {
+  border-color: color-mix(in srgb, var(--fh-set-accent) 60%, transparent);
+  outline: none;
+}
+
 /* ---- 滑杆 ---- */
 .fh-set-slider { display: inline-flex; align-items: center; gap: 10px; }
 .fh-set-range {
@@ -522,7 +583,7 @@ export const styles = `
   .fh-set-row { flex-direction: column; align-items: stretch; gap: 8px; }
   .fh-set-control { justify-content: flex-end; }
   .fh-set-hero-count { display: none; }
-  .fh-set-tab { flex-basis: calc(50% - 3px); }
+  .fh-set-tab { flex: 0 0 calc(50% - 3px); }
   .fh-set-slider { width: 100%; }
   .fh-set-range { flex: 1 1 auto; width: auto; }
 }

@@ -4,14 +4,15 @@
 
 当前已实现：
 
-| 功能                     | 位置                      | 说明                                                            |
-| ------------------------ | ------------------------- | --------------------------------------------------------------- |
-| 最近任务 `recent-tasks`  | 侧边栏「工作区」列表顶部  | 全部项目按活动时间倒序的最近若干条会话，可折叠、条数可配        |
-| 当前分支 `git-branch`    | 输入框工具行              | 项目名（点击复制名称）+ 当前 git 分支，点击分支向上弹出切换面板 |
-| 压缩上下文               | 输入框工具行右侧          | 一键执行 `/compact`，不经过输入框、不动草稿                     |
-| 用量状态条 `token-usage` | 输入框正上方（内容末尾）  | 已消耗 token、本阶段速度、首字、耗时、上下文占用实时读数        |
-| 任务提醒 `task-notify`   | Windows 通知中心          | 完成 / 失败 / 询问发系统通知，最小化或关闭到托盘仍收到          |
-| 侧边栏外壳               | 接管 `sidebar.workspaces` | 在上面功能之外，重建了工作区列表本身                            |
+| 功能                         | 位置                      | 说明                                                            |
+| ---------------------------- | ------------------------- | --------------------------------------------------------------- |
+| 最近任务 `recent-tasks`      | 侧边栏「工作区」列表顶部  | 全部项目按活动时间倒序的最近若干条会话，可折叠、条数可配        |
+| 当前分支 `git-branch`        | 输入框工具行              | 项目名（点击复制名称）+ 当前 git 分支，点击分支向上弹出切换面板 |
+| 压缩上下文                   | 输入框工具行右侧          | 一键执行 `/compact`，不经过输入框、不动草稿                     |
+| 输入框高度 `composer-resize` | 输入框正上方（紧贴卡片）  | 一条把手，上下拖动就能把输入框拉高或压低（只改高度）            |
+| 任务提醒 `task-notify`       | Windows 通知中心          | 完成 / 失败 / 询问发系统通知，最小化或关闭到托盘仍收到          |
+| 失败重试 `retry-guard`       | Host 侧（设置页配置）     | 模型请求失败时按失败码 / 文案先等待再重跑，专治网关并发限流     |
+| 侧边栏外壳                   | 接管 `sidebar.workspaces` | 在上面功能之外，重建了工作区列表本身                            |
 
 > 侧边栏之所以要"接管"，是因为 DSH 的「工作区」列表没有"往里加一个分组"的扩展点：`sidebar.workspaces` 是单占位槽，想在列表里出现内容只能连列表一起渲染。接管后原生浏览区的部分能力未移植，见文末「已知缺口」。
 
@@ -55,18 +56,17 @@
 - 点击即压缩：直接调用**宿主命令执行通道**（Client Remote 的 `commands.execute('/compact')`，与 `/` 命令面板同一条 RPC），和手敲 `/compact` 得到同样的命令日志与结果，但**不经过输入框**——不写草稿、不提交、不动附件，所以没有「草稿被替换」的确认框。
 - 轮次执行中、输入框正在提交、或宿主没有挂载命令执行通道时按钮禁用，并提示原因（宿主此时会拒绝压缩）。压缩失败会在按钮上方弹一条提示（9 秒自动收起），失败原因原样显示。
 
-### 用量状态条（`token-usage`）
+### 输入框高度（`composer-resize`）
 
-- 位置：`conversation.input.dock`——**输入框卡片正上方的整行插槽**，也就是会话内容最末尾，紧贴输入框。
-- 一行读数，默认全部展示：`已消耗 19.2M tok · 速度 ≈144 tok/s · 首字 ≈1.6s · 耗时 ≈17m37s · 上下文 22%`。
-- 口径全部与宿主同源，不自己估算：
-  - **已消耗**：`tokenUsage` 投影的三个提示词桶（未缓存输入 + 缓存读 + 缓存写）+ 输出桶，与输入框下方那排统计胶囊同一口径。
-  - **速度 / 首字**：取当前对话窗口里**最新一轮**的助手节点计时。速度按「解码 token ÷ 解码墙钟」算，首字等待不计入吞吐。
-  - **耗时**：该轮 `turn/start → turn/end`；仍在执行时按当前时间估算，因此带「≈」。超过一分钟后写成 `15m45s` / `1h03m`，不再显示 `945s`。
-  - **上下文**：`contextPressure` 投影（`projectedTokens ?? pressureTokens` / 窗口容量），与输入框下方那圈百分比同源。
-- 没有 `sessionStats` 投影时（桌面默认组合没挂载它），速度与首字全部从 Chat 快照回算；**回算不出来就整段不显示**，绝不拿 0 冒充读数。
-- 全部可配置：「设置 → 功能集 → 用量状态条」里可以关总开关、逐项关掉五个指标、切换精确数字（`12,345`）与紧凑写法（`12.3K` / `1.2M`），以及关掉执行中的每秒刷新。偏好存在 `dsh-feature-hub.token-usage`，改完即时生效。
-- 执行中「耗时」用主题的业务蓝强调；整行 `role="status"` 并带完整 `aria-label`，屏幕阅读器一次读到全部读数。
+- **解决的问题**：会话里的输入框高度完全由宿主决定——内容少时贴着一行，最多长到 14 行（336px）就在框内滚动，写长 prompt 时只能在一条 5 行的窄缝里翻。这个功能把高度交还给用户。
+- 位置：`conversation.input.dock` 里的最后一项，但**完全不占布局空间**：这一项自身高度 0，再用 `calc(-1 * var(--dsh-composer-stack-gap))` 的负外边距抵掉它在 `.composerStack` 里引入的那份 `gap`，把手本体是绝对定位在卡片上沿的浮层。实测（等价 DOM）：有这一项与没有这一项，读数行到卡片顶部的距离都是 6px——**开关打开前后输入框的位置与间距一模一样，不会把输入框顶下去**。
+- **平时完全隐形**：把指针移到输入框卡片上（或直接移到卡片上沿那条 12px 命中带）、键盘聚焦、正在拖动时，中间那条细线才淡入；拖动时它变蓝拉长并显示 `240 px` 读数。这样阅读与写作时界面里不会多一条横线，想改高度时又不用猜。
+- **默认关闭**：在「设置 → 功能集 → 输入框高度」里打开「允许拖动调整输入框高度」后把手才出现；关掉后把手消失，输入框立刻回到宿主默认行为。
+- 改高度的方式（`client/src/features/composer-resize/seat.ts`）：宿主的输入框座位声明 `--dsh-composer-text-max-height`（14 行上限），草稿本体是 `[data-composer-input]`。本功能只往座位上写一个高度变量 + 一个标记属性，样式表把**上限**与**下限**同时换成这个值，于是卡片高度就等于拖动值，内容超出时在框内滚动。选择器只用宿主的这两个属性钩子，不用 CSS module 的哈希类名，DSH 升级不跟着碎。
+- 拖动：指针捕获，上下移动 1px 变化 1px，范围 36px–视口 70%（不超过 800px 视口时封顶 700px，极矮窗口仍留 240px 可拖空间）；**只点一下不拖**不改变任何东西，不会把「自动高度」悄悄锁死。
+- 键盘：Tab 到把手后 `↑`/`↓` 每次 24px、`PageUp`/`PageDown` 每次 96px、`Home`/`End` 到两端；拖动中按 `Esc` 取消并回到拖动前的状态；**双击把手**回到自动高度。
+- 高度记在 `dsh-feature-hub.composer-resize`（`{ enabled, height }`，`height: null` 表示自动）。设置页里还能用步进器直接输数字、一键「恢复自动」。
+- 说明：宿主把同一个上限变量也用于接管型输入框面板（`/queue` 之类）的正文，所以固定高度对这些面板同样生效；这是宿主自己的共享契约，本功能没有另造一套。
 
 ### 任务提醒（`task-notify`）
 
@@ -80,6 +80,22 @@
 - 开关在「设置 → 功能集 → 任务提醒」：总开关、完成 / 失败 / 询问三类分别开关、「使用 Windows 系统通知」，以及一个「发送测试」按钮（走同一条 Host 通道，用来验证系统通知能否出现）。
 - 开关是**全局的**：偏好同时存在客户端 localStorage 与 Host 的 `$DSH_HOME/feature-hub/notify-prefs.json`，窗口之间用 `storage` 事件同步；`POST /feature-hub/notify` 自己会按总开关拒绝对任何客户端弹通知（多窗口、浏览器镜像页、远程访问的客户端都关得住），并顺手合并同一事件在 2 秒内的重复投递。
 - 引擎**每次投递前都重读开关**，关掉总开关会立刻收走已经弹出的窗口内提醒；刚打开页面的一秒半内只建立基线不提醒。
+- **通知里显示的会话名**：优先用持久化标题，其次用标题投影，再次用宿主展示名（仅在它不像机器名时），然后退到项目目录名，最后才是「未命名会话」。会话 id（`session-…` UUID）永远不会出现在通知里——那条会话的标题还没生成、目录也未知时，宁可写「未命名会话」。窗口内提醒与系统通知用的是同一个名字。
+
+### 失败重试（`retry-guard`）
+
+- **解决的问题**：网关（例如自建的 OpenAI 兼容路由）在并发槽位满了时会回 `Concurrency limit exceeded for user, please retry later`。DSH 的 pi-ai 适配器只能按错误文本分类，这条文案一条规则都不命中，于是被归进**不可重试**的 `PI_AI_ERROR`，内置重试策略（默认只重试 `EMPTY_RESPONSE / RATE_LIMIT / SERVER / TIMEOUT / TRANSPORT`）直接放行，整轮回答当场失败。它是**等一会儿必然恢复**的失败，所以值得单独拦一层。
+- **怎么生效**：Host 监听 `agent/request-error` waterfall——和官方 `dsh-llm-retry` 是同一个扩展点，只是判断条件换成「失败码 + 错误文案」。命中规则后先按退避等待，再返回 `{ kind: 'retry' }`，循环就在**同一轮、同一步**里重跑；失败与等待都不写会话日志，模型看不到。
+- **默认规则**：码 `PI_AI_ERROR`、文案包含 `concurrency limit`（不区分大小写），最多 6 次；首次等 5 秒，之后每次翻倍，单次封顶 120 秒，带 20% 抖动（多个会话同时被限流时不会一起撞回去）。其余 `PI_AI_ERROR` 文案（协议错误、响应缺失）默认仍然直接失败。
+- **计数与取消**：重试额度按「agent + 轮 + 步 + 规则」记，轮到下一步自然重新开始；用户中断本轮或插件被卸载时，正在进行的等待立刻结束，不会留下悬空定时器。
+- **配置存在 Host**：`$DSH_HOME/feature-hub/retry-prefs.json`，与提醒偏好同一个目录。规则要在没有浏览器窗口时也生效，所以不存在 localStorage 里；同一台机器的所有窗口 / profile 看到同一份。
+- **设置位置**：「设置 → 功能集 → 失败重试」。总开关、规则列表（失败码 / 文案包含 / 最多重试次数 / 首次等待 / 最长等待）、增删规则，改完即时生效（400ms 防抖后落盘，不需要重载插件）。失败码与文案都是**下拉选择**：常用码（`PI_AI_ERROR`、`RATE_LIMIT`、`SERVER`…）与常用文案（`concurrency limit`、`rate limit`、`overloaded`…）直接选，选「自定义…」则换成输入框手输任意值，旁边的「常用」按钮切回下拉。
+- **试算**：卡片里粘一段失败原文就能看到会命中哪条规则、首次等多久（`POST /feature-hub/retry/simulate`），不用真的等一次线上失败。
+- **最近触发**：Host 内存里保留最近 50 条真实重试（码、文案、第几次、等了多久），`GET /feature-hub/retry/events` 读取、`POST` 清空；重载插件后清空。
+- **匹配口径**：失败码精确相等、文案是**不区分大小写的包含**匹配，空值表示任意；不是正则，所以用户输入不会带来回溯风险。
+- **与官方重试的关系**：某条路由的 `retryPolicy.retryableCodes` 里如果已经包含这个失败码，`dsh-llm-retry` 会先接管并返回 `retry`，本功能不会被调用——两者不会叠加等待。
+- **覆盖范围**：只作用于 agent 循环里的模型请求；直接 `ctx.llm.stream()` 的单次调用（例如会话标题生成）不经过这个扩展点，仍然只跑一次。
+- **改动后要重载**：监听器随 Host 插件行加载，改完 `index.js` 需要 `plugin_manager set_plugin`（disable → enable）才生效，与 git 路由的验证方式相同。
 
 ### 侧边栏外壳
 
@@ -90,9 +106,9 @@
 
 ### 外观与配色
 
-- **设置页「功能集」**：页头（彩色四色方块标 + 功能数徽标）下面是一排功能标签页（每个功能一个彩色图标 + 名称，键盘 ←/→/Home/End 可切换，上次停留的标签会记住），一次只看一个功能的设置；卡片里保留该功能的说明，再按「显示内容 / 速度与耗时 / 提醒时机」等分组。开关换成 38×22 胶囊、阈值用滑杆 + 常用值胶囊、条数用步进器，全部有键盘焦点环与禁用态。控件在 `client/src/lib/settings-controls.tsx`，标签页与卡片框架、`.fh-set-*` 样式契约在 `client/src/features/settings/`。
+- **设置页「功能集」**：页头（彩色四色方块标 + 功能数徽标）下面是一排功能标签页（每个功能一个彩色图标 + 名称，键盘 ←/→/Home/End 可切换，上次停留的标签会记住），一次只看一个功能的设置；**标签放不下时按「一行三个」换行、每行居中**（`@container` 按内容列宽度判断，列宽 ≥690px 时回到自然宽度一行排开），功能数增减都不会出现"最后一个标签被拉成通栏"的坏样子。卡片里保留该功能的说明，再按「显示内容 / 速度与耗时 / 提醒时机」等分组。开关换成 38×22 胶囊、阈值用滑杆 + 常用值胶囊、条数用步进器，全部有键盘焦点环与禁用态。控件在 `client/src/lib/settings-controls.tsx`，标签页与卡片框架、`.fh-set-*` 样式契约在 `client/src/features/settings/`。
 - **一套国风强调色**（`client/src/lib/palette.ts`）：朱砂、藤黄、石青、竹青、紫棠、胭脂。浅色主题用压深的色值、深色主题用提亮的色值；只用于图标、图标底座、开关轨道、进度条与分组标记，文字与边框仍走 `--dsw-alias-*` 主题 token，所以两套主题下对比度都成立。
-- **侧边栏细节**：文件夹图标是同色低透明填充（悬停加深），最近任务计数是藤黄色胶囊；菜单、悬停卡片、对话框统一 12–18px 圆角与双层阴影，菜单选中项带主题蓝勾选、危险项悬停泛红；用量状态条的每个读数前有一个 5px 色点区分指标。
+- **侧边栏细节**：文件夹图标是同色低透明填充（悬停加深），最近任务计数是藤黄色胶囊；菜单、悬停卡片、对话框统一 12–18px 圆角与双层阴影，菜单选中项带主题蓝勾选、危险项悬停泛红。
 - 所有颜色都在 `light` 与 `dark` 两套 token 下实测过（设置页、侧边栏、菜单、悬停卡片）。
 
 ## 结构
@@ -100,7 +116,7 @@
 源码是 **TypeScript**，运行时只认构建产物。
 
 ```
-index.ts                     Host 半边源码：/feature-hub/git（分支）+ /feature-hub/notify（Windows 通知）
+index.ts                     Host 半边源码：/feature-hub/git（分支）+ /feature-hub/notify（Windows 通知）+ /feature-hub/retry（失败重试）
 index.js                     构建产物（Node 入口，勿手改）
 cordis.patch.yml             插入 id=feature-hub 的插件行
 client/client.js             构建产物（唯一被浏览器加载的文件，勿手改）
@@ -110,16 +126,17 @@ client/src/features/recent-tasks/        功能：最近任务（index / setting
 client/src/features/git-branch/          功能：分支胶囊（index / locale / styles / branch-name / clipboard）
 client/src/features/settings/            设置页壳：页头、卡片框架、彩色图标底座、排序与 .fh-set-* 样式契约
 client/src/features/compact-context/     功能：压缩上下文按钮（index / runner / settings / threshold / locale / styles）
-client/src/features/token-usage/         功能：用量状态条（index / metrics / preferences / settings / locale / styles）
+client/src/features/composer-resize/     功能：输入框高度把手（index / height / seat / preferences / settings / locale / styles）
 client/src/features/task-notify/         功能：任务提醒（index / settings / engine / preferences / desktop-notify / locale / styles）
+client/src/features/retry-guard/         功能：失败重试（index / settings / prefs / locale / styles）
 client/src/lib/palette.ts                国风强调色变量（浅色 / 深色两套值）
-client/src/lib/settings-controls.tsx     设置页共用控件（开关 / 步进器 / 滑杆 / 胶囊 / 按钮）
-client/src/lib/settings-icons.tsx        设置卡片图标（时钟 / 压缩 / 仪表 / 铃铛）
+client/src/lib/settings-controls.tsx     设置页共用控件（开关 / 步进器 / 滑杆 / 数值胶囊 / 文字胶囊 / 按钮 / 输入框）
+client/src/lib/settings-icons.tsx        设置卡片图标（时钟 / 压缩 / 仪表 / 铃铛 / 双箭头 / 上下调整）
 client/src/lib/*.ts                      其它跨域共用工具（dom、status、time）
 client/src/types.ts                      本插件自有的类型（功能/设置描述对象、上下文等）
 types/dsh-client.d.ts        DSH 客户端环境声明（手写：插槽 props、React/h、Host 上下文）
 types/dsh-observed.generated.md  自动生成：当前 DSH 的真实数据形状 + 与契约的漂移报告
-types/wire.ts                两半边共享的线上结构（git 路由的请求/响应）
+types/wire.ts                两半边共享的线上结构（git / 通知 / 失败重试路由的请求与响应）
 eslint.config.mjs            ESLint 扁平配置（含"禁止运行时 import react/react-dom/@deepseek-ai/*"）
 .prettierrc.json             Prettier 配置（无分号、单引号、宽度 110）
 scripts/build.mjs            esbuild：client/src/main.ts → client/client.js；index.ts → index.js

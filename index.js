@@ -20,6 +20,30 @@ const DEFAULT_NOTIFY_PREFS = {
   asked: true,
   system: true
 };
+const RETRY_MAX_RULES = 20;
+const RETRY_MAX_ATTEMPTS = 20;
+const RETRY_MIN_DELAY_MS = 500;
+const RETRY_MAX_DELAY_MS = 6e5;
+const RETRY_CODE_MAX = 40;
+const RETRY_MATCH_MAX = 200;
+const RETRY_MESSAGE_MAX = 400;
+const RETRY_EVENT_LIMIT = 50;
+const RETRY_BUDGET_LIMIT = 512;
+const DEFAULT_RETRY_PREFS = {
+  enabled: true,
+  rules: [
+    {
+      id: "concurrency-limit",
+      enabled: true,
+      code: "PI_AI_ERROR",
+      match: "concurrency limit",
+      maxRetries: 6,
+      initialDelayMs: 5e3,
+      maxDelayMs: 12e4,
+      jitterRatio: 0.2
+    }
+  ]
+};
 const recentNotifyTags = /* @__PURE__ */ new Map();
 const TOAST_SCRIPT = [
   "$ErrorActionPreference = 'Stop'",
@@ -93,9 +117,15 @@ function showWindowsToast(title, body) {
     child.unref();
   });
 }
-function notifyPrefsFile() {
+function featureHubDir() {
   const home = process.env.DSH_HOME === void 0 || process.env.DSH_HOME === "" ? join(homedir(), ".dsh") : process.env.DSH_HOME;
-  return join(home, "feature-hub", "notify-prefs.json");
+  return join(home, "feature-hub");
+}
+function featureHubFile(name) {
+  return join(featureHubDir(), name);
+}
+function notifyPrefsFile() {
+  return featureHubFile("notify-prefs.json");
 }
 function booleanOr(value, fallback) {
   return typeof value === "boolean" ? value : fallback;
@@ -202,6 +232,209 @@ async function notifyRoute(req, res) {
     json(res, 200, { ok: false, error: { code: "notify-failed", message } });
   }
 }
+function retryPrefsFile() {
+  return featureHubFile("retry-prefs.json");
+}
+function intInRange(value, fallback, min, max) {
+  if (typeof value !== "number" || !Number.isFinite(value)) return fallback;
+  return Math.min(max, Math.max(min, Math.round(value)));
+}
+function ratioInRange(value, fallback) {
+  if (typeof value !== "number" || !Number.isFinite(value)) return fallback;
+  return Math.min(1, Math.max(0, value));
+}
+function textOr(value, fallback, max) {
+  return typeof value === "string" ? value.trim().slice(0, max) : fallback;
+}
+function sanitizeRetryRule(value, index) {
+  const record = value !== null && typeof value === "object" ? value : {};
+  const rawId = textOr(record.id, "", 64);
+  const id = /^[A-Za-z0-9._-]{1,64}$/.test(rawId) ? rawId : `rule-${index + 1}`;
+  const initialDelayMs = intInRange(
+    record.initialDelayMs,
+    DEFAULT_RETRY_PREFS.rules[0]?.initialDelayMs ?? 5e3,
+    RETRY_MIN_DELAY_MS,
+    RETRY_MAX_DELAY_MS
+  );
+  const maxDelayMs = Math.max(
+    initialDelayMs,
+    intInRange(record.maxDelayMs, 12e4, RETRY_MIN_DELAY_MS, RETRY_MAX_DELAY_MS)
+  );
+  return {
+    id,
+    enabled: typeof record.enabled === "boolean" ? record.enabled : true,
+    // 失败码在 DSH 里全是大写；用户小写输入也按大写比对，省得「看着一样却不命中」。
+    code: textOr(record.code, "", RETRY_CODE_MAX).toUpperCase(),
+    match: textOr(record.match, "", RETRY_MATCH_MAX),
+    maxRetries: intInRange(record.maxRetries, 5, 0, RETRY_MAX_ATTEMPTS),
+    initialDelayMs,
+    maxDelayMs,
+    jitterRatio: ratioInRange(record.jitterRatio, 0.2)
+  };
+}
+function normalizeRetryRules(value, fallback) {
+  if (!Array.isArray(value)) return fallback;
+  const rules = [];
+  const seen = /* @__PURE__ */ new Set();
+  for (const [index, entry] of value.slice(0, RETRY_MAX_RULES).entries()) {
+    const rule = sanitizeRetryRule(entry, index);
+    let id = rule.id;
+    let suffix = 2;
+    while (seen.has(id)) {
+      id = `${rule.id}-${suffix}`;
+      suffix += 1;
+    }
+    seen.add(id);
+    rules.push(id === rule.id ? rule : { ...rule, id });
+  }
+  return rules;
+}
+function normalizeRetryPrefs(value) {
+  if (value === null || typeof value !== "object") return DEFAULT_RETRY_PREFS;
+  const record = value;
+  return {
+    enabled: booleanOr(record.enabled, DEFAULT_RETRY_PREFS.enabled),
+    rules: normalizeRetryRules(record.rules, DEFAULT_RETRY_PREFS.rules)
+  };
+}
+function readRetryPrefs() {
+  let raw;
+  try {
+    raw = readFileSync(retryPrefsFile(), "utf8");
+  } catch (_error) {
+    return { stored: false, prefs: DEFAULT_RETRY_PREFS };
+  }
+  try {
+    const parsed = JSON.parse(raw);
+    return { stored: true, prefs: normalizeRetryPrefs(parsed) };
+  } catch (_error) {
+    return { stored: true, prefs: DEFAULT_RETRY_PREFS };
+  }
+}
+function writeRetryPrefs(prefs) {
+  const file = retryPrefsFile();
+  mkdirSync(dirname(file), { recursive: true });
+  writeFileSync(file, `${JSON.stringify(prefs)}
+`, "utf8");
+  return prefs;
+}
+function mergeRetryPrefs(current, body) {
+  return {
+    enabled: booleanOr(body.enabled, current.enabled),
+    rules: body.rules === void 0 ? current.rules : normalizeRetryRules(body.rules, current.rules)
+  };
+}
+function ruleMatches(rule, failure) {
+  if (!rule.enabled) return false;
+  if (rule.code !== "" && rule.code !== failure.code.toUpperCase()) return false;
+  if (rule.match === "") return true;
+  return failure.message.toLowerCase().includes(rule.match.toLowerCase());
+}
+function retryDelayMs(rule, attempt, providerRetryAfterMs) {
+  if (providerRetryAfterMs !== void 0 && Number.isFinite(providerRetryAfterMs) && providerRetryAfterMs > 0) {
+    return Math.min(Math.max(Math.round(providerRetryAfterMs), RETRY_MIN_DELAY_MS), rule.maxDelayMs);
+  }
+  const exponent = Math.min(Math.max(attempt - 1, 0), 20);
+  const grown = Math.min(rule.initialDelayMs * 2 ** exponent, rule.maxDelayMs);
+  const jitter = 1 - rule.jitterRatio + 2 * rule.jitterRatio * Math.random();
+  return Math.min(Math.max(Math.round(grown * jitter), RETRY_MIN_DELAY_MS), rule.maxDelayMs);
+}
+function waitForRetry(delayMs, signal) {
+  if (signal.aborted) return Promise.resolve(false);
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => {
+      signal.removeEventListener("abort", onAbort);
+      resolve(true);
+    }, delayMs);
+    function onAbort() {
+      clearTimeout(timer);
+      resolve(false);
+    }
+    signal.addEventListener("abort", onAbort, { once: true });
+  });
+}
+const recentRetries = [];
+function recordRetry(record) {
+  recentRetries.unshift(record);
+  if (recentRetries.length > RETRY_EVENT_LIMIT) recentRetries.length = RETRY_EVENT_LIMIT;
+}
+async function recoverRequestError(payload, next, runtime) {
+  if (runtime.lifetime.aborted) return void 0;
+  const { prefs } = readRetryPrefs();
+  if (!prefs.enabled) return next();
+  const rule = prefs.rules.find((candidate) => ruleMatches(candidate, payload.failure));
+  if (rule === void 0) return next();
+  const key = `${payload.agent.id}\0${payload.turn}\0${payload.step}\0${rule.id}`;
+  const used = runtime.budget.get(key) ?? 0;
+  if (used >= rule.maxRetries) return next();
+  if (runtime.budget.size >= RETRY_BUDGET_LIMIT) runtime.budget.clear();
+  const attempt = used + 1;
+  runtime.budget.set(key, attempt);
+  const delayMs = retryDelayMs(rule, attempt, payload.failure.providerRetryAfterMs);
+  recordRetry({
+    time: Date.now(),
+    provider: payload.provider,
+    code: payload.failure.code,
+    message: payload.failure.message.slice(0, RETRY_MESSAGE_MAX),
+    ruleId: rule.id,
+    attempt,
+    maxRetries: rule.maxRetries,
+    delayMs
+  });
+  const waited = await waitForRetry(delayMs, AbortSignal.any([payload.signal, runtime.lifetime]));
+  return waited ? { kind: "retry" } : void 0;
+}
+async function retryPrefsRoute(req, res) {
+  try {
+    if (req.method === "GET") {
+      const { stored, prefs } = readRetryPrefs();
+      json(res, 200, { ok: true, stored, prefs });
+      return;
+    }
+    if (req.method !== "POST") {
+      json(res, 405, { ok: false, error: { code: "method-not-allowed", message: "use GET or POST" } });
+      return;
+    }
+    const body = await readJson(req);
+    const saved = writeRetryPrefs(mergeRetryPrefs(readRetryPrefs().prefs, body));
+    json(res, 200, { ok: true, stored: true, prefs: saved });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    json(res, 200, { ok: false, error: { code: "retry-prefs-failed", message } });
+  }
+}
+async function retryEventsRoute(req, res) {
+  if (req.method === "GET") {
+    json(res, 200, { ok: true, events: recentRetries });
+    return;
+  }
+  if (req.method === "POST") {
+    recentRetries.length = 0;
+    json(res, 200, { ok: true, events: recentRetries });
+    return;
+  }
+  json(res, 405, { ok: false, error: { code: "method-not-allowed", message: "use GET or POST" } });
+}
+async function retrySimulateRoute(req, res) {
+  if (req.method !== "POST") {
+    json(res, 405, { ok: false, error: { code: "method-not-allowed", message: "use POST" } });
+    return;
+  }
+  try {
+    const body = await readJson(req);
+    const failure = {
+      code: textOr(body.code, "", RETRY_CODE_MAX).toUpperCase(),
+      message: textOr(body.message, "", RETRY_MESSAGE_MAX)
+    };
+    const { prefs } = readRetryPrefs();
+    const rule = prefs.enabled ? prefs.rules.find((candidate) => ruleMatches(candidate, failure)) : void 0;
+    const matched = rule === void 0 ? null : { ruleId: rule.id, delayMs: retryDelayMs(rule, 1, void 0), maxRetries: rule.maxRetries };
+    json(res, 200, { ok: true, matched });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    json(res, 200, { ok: false, error: { code: "retry-simulate-failed", message } });
+  }
+}
 async function git(cwd, args) {
   const { stdout } = await runFile("git", ["-C", cwd, ...args], {
     timeout: GIT_TIMEOUT_MS,
@@ -281,6 +514,18 @@ async function applyAction(input) {
 }
 function apply(ctx) {
   const connection = ctx.get("connection");
+  const lifetime = new AbortController();
+  const retryBudget = /* @__PURE__ */ new Map();
+  ctx.effect(() => {
+    const dispose = ctx.on(
+      "agent/request-error",
+      (payload, next) => recoverRequestError(payload, next, { lifetime: lifetime.signal, budget: retryBudget })
+    );
+    return () => {
+      dispose();
+      lifetime.abort();
+    };
+  }, "feature-hub:retry listener");
   ctx.effect(
     () => ctx.webServer.register({
       kind: "prefix",
@@ -303,6 +548,18 @@ function apply(ctx) {
         }
         if (url.pathname === `${ROUTE_PREFIX}/notify/prefs`) {
           await prefsRoute(req, res);
+          return;
+        }
+        if (url.pathname === `${ROUTE_PREFIX}/retry/prefs`) {
+          await retryPrefsRoute(req, res);
+          return;
+        }
+        if (url.pathname === `${ROUTE_PREFIX}/retry/events`) {
+          await retryEventsRoute(req, res);
+          return;
+        }
+        if (url.pathname === `${ROUTE_PREFIX}/retry/simulate`) {
+          await retrySimulateRoute(req, res);
           return;
         }
         if (url.pathname !== `${ROUTE_PREFIX}/git`) {
