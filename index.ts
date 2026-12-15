@@ -9,16 +9,6 @@
  *   GET  /feature-hub/notify/prefs               读取「任务提醒」偏好
  *   POST /feature-hub/notify/prefs { enabled, … } 保存「任务提醒」偏好
  *   POST /feature-hub/notify { title, body, tag } 弹一条 Windows 系统通知
- *   GET  /feature-hub/retry/prefs                读取「失败重试」规则
- *   POST /feature-hub/retry/prefs { enabled, rules } 保存「失败重试」规则
- *   GET  /feature-hub/retry/events               最近触发的重试
- *   POST /feature-hub/retry/events               清空重试记录
- *   POST /feature-hub/retry/simulate { code, message } 试算哪条规则会命中
- *
- * 除了路由，Host 还接管 `agent/request-error` waterfall：模型请求失败时按用户
- * 配置的规则先等待再让循环重跑同一步，用来吃掉「并发限流」这类等一会儿就好
- * 的错误。判断能不能重试只看稳定失败码与文案，不看 HTTP 状态——pi-ai 适配器
- * 拿不到状态码，只能把错误文本归一化成失败码。
  *
  * 通知为什么要绕到 Host：渲染进程的 `Notification` 在 `dsh-app://` 页面上
  * 能构造、权限也显示 granted，但不会进入 Windows 通知中心；而 Host 用
@@ -37,9 +27,7 @@
  *   - git 一律通过 `execFile` 传参数组执行，绝不拼接 shell 字符串；
  *   - 分支名在服务端再次校验（字母数字与 `._/-`，长度不超过 120）；
  *   - 通知文案通过环境变量传给 PowerShell（`-EncodedCommand` + 固定脚本），
- *     不拼接命令，标题/正文都有长度上限；
- *   - 重试规则的文案匹配是普通包含匹配，不是正则：用户输入永远不可能让
- *     Host 陷入灾难性回溯。
+ *     不拼接命令，标题/正文都有长度上限。
  */
 
 import { execFile, spawn } from 'node:child_process'
@@ -48,15 +36,7 @@ import { homedir } from 'node:os'
 import { basename, dirname, extname, isAbsolute, join } from 'node:path'
 import { promisify } from 'node:util'
 
-import type {
-  GitActionInput,
-  NotifyPrefs,
-  RepoState,
-  RetryEventRecord,
-  RetryPrefs,
-  RetryRule,
-  RetrySimulation,
-} from './types/wire'
+import type { GitActionInput, NotifyPrefs, RepoState } from './types/wire'
 
 const runFile = promisify(execFile)
 
@@ -87,44 +67,6 @@ const DEFAULT_NOTIFY_PREFS: NotifyPrefs = {
   failed: true,
   asked: true,
   system: true,
-}
-
-/** 一条重试规则里可调的上下限；Host 收敛与界面控件共用同一组数字。 */
-const RETRY_MAX_RULES = 20
-const RETRY_MAX_ATTEMPTS = 20
-const RETRY_MIN_DELAY_MS = 500
-const RETRY_MAX_DELAY_MS = 600_000
-const RETRY_CODE_MAX = 40
-const RETRY_MATCH_MAX = 200
-const RETRY_MESSAGE_MAX = 400
-/** 设置页「最近触发」保留多少条：足够看出规律，又不会把内存当日志攒。 */
-const RETRY_EVENT_LIMIT = 50
-/** 同一步骤的重试计数表上限；真正的键按 agent/轮/步分，清空只会在极端情况下发生。 */
-const RETRY_BUDGET_LIMIT = 512
-
-/**
- * 没有配置时的默认规则：只拦「并发限流」这一种失败。
- *
- * 选它当默认值，是因为它是这套组合里唯一**等一会儿就必然恢复**的失败：pi-ai
- * 适配器把「Concurrency limit exceeded for user」归进了不可重试的
- * `PI_AI_ERROR`，于是整轮回答直接失败；而它是网关的并发槽位满了，退避几十秒
- * 就能过去。其余 `PI_AI_ERROR` 文案（协议错误、响应缺失）默认仍不重试，
- * 用户要放宽可在设置页改码或清空文案条件。
- */
-const DEFAULT_RETRY_PREFS: RetryPrefs = {
-  enabled: true,
-  rules: [
-    {
-      id: 'concurrency-limit',
-      enabled: true,
-      code: 'PI_AI_ERROR',
-      match: 'concurrency limit',
-      maxRetries: 6,
-      initialDelayMs: 5_000,
-      maxDelayMs: 120_000,
-      jitterRatio: 0.2,
-    },
-  ],
 }
 
 /** 最近弹过的通知 tag → 时间戳；只在 Host 进程内存在，用来合并多窗口的重复投递。 */
@@ -418,377 +360,6 @@ async function notifyRoute(req: HostRequest, res: HostResponse): Promise<void> {
   }
 }
 
-// ---------------------------------------------------------------------------
-// 「失败重试」：模型请求失败后的等待与重跑
-// ---------------------------------------------------------------------------
-
-/**
- * 「失败重试」偏好文件的位置。
- * @returns 偏好文件的绝对路径。
- */
-function retryPrefsFile(): string {
-  return featureHubFile('retry-prefs.json')
-}
-
-/**
- * 把一个未知值收敛成区间内的整数。
- * @param value 待收敛的值（可能来自 JSON，类型不可信）。
- * @param fallback 不合法时的回退值。
- * @param min 下界。
- * @param max 上界。
- * @returns 区间内的整数。
- */
-function intInRange(value: unknown, fallback: number, min: number, max: number): number {
-  if (typeof value !== 'number' || !Number.isFinite(value)) return fallback
-  return Math.min(max, Math.max(min, Math.round(value)))
-}
-
-/**
- * 把一个未知值收敛成 0–1 之间的有限数。
- * @param value 待收敛的值。
- * @param fallback 不合法时的回退值。
- * @returns 区间内的有限数。
- */
-function ratioInRange(value: unknown, fallback: number): number {
-  if (typeof value !== 'number' || !Number.isFinite(value)) return fallback
-  return Math.min(1, Math.max(0, value))
-}
-
-/**
- * 把一个未知值收敛成裁剪过空白的字符串。
- * @param value 待收敛的值。
- * @param fallback 不是字符串时的回退值。
- * @param max 最大长度。
- * @returns 裁剪后的字符串。
- */
-function textOr(value: unknown, fallback: string, max: number): string {
-  return typeof value === 'string' ? value.trim().slice(0, max) : fallback
-}
-
-/**
- * 把一条来历不明的规则收敛成合法规则。
- *
- * id 不合法的规则不能直接丢掉：用户在设置页删掉一条、又加一条时，前端可能
- * 复用 `rule-<n>` 这类 id；这里改成按位置补一个稳定 id，至少不会让整份配置
- * 因为一个字段坏掉而失效。
- * @param value 待收敛的值。
- * @param index 规则在列表里的位置（用于生成回退 id）。
- * @returns 合法规则。
- */
-function sanitizeRetryRule(value: unknown, index: number): RetryRule {
-  const record = value !== null && typeof value === 'object' ? (value as Record<string, unknown>) : {}
-  const rawId = textOr(record.id, '', 64)
-  const id = /^[A-Za-z0-9._-]{1,64}$/.test(rawId) ? rawId : `rule-${index + 1}`
-  const initialDelayMs = intInRange(
-    record.initialDelayMs,
-    DEFAULT_RETRY_PREFS.rules[0]?.initialDelayMs ?? 5_000,
-    RETRY_MIN_DELAY_MS,
-    RETRY_MAX_DELAY_MS,
-  )
-  const maxDelayMs = Math.max(
-    initialDelayMs,
-    intInRange(record.maxDelayMs, 120_000, RETRY_MIN_DELAY_MS, RETRY_MAX_DELAY_MS),
-  )
-  return {
-    id,
-    enabled: typeof record.enabled === 'boolean' ? record.enabled : true,
-    // 失败码在 DSH 里全是大写；用户小写输入也按大写比对，省得「看着一样却不命中」。
-    code: textOr(record.code, '', RETRY_CODE_MAX).toUpperCase(),
-    match: textOr(record.match, '', RETRY_MATCH_MAX),
-    maxRetries: intInRange(record.maxRetries, 5, 0, RETRY_MAX_ATTEMPTS),
-    initialDelayMs,
-    maxDelayMs,
-    jitterRatio: ratioInRange(record.jitterRatio, 0.2),
-  }
-}
-
-/**
- * 把一串来历不明的规则收敛成合法列表。
- *
- * 重复 id 会让前端的列表键冲突、Host 的重试计数串味，所以按出现顺序补后缀。
- * @param value 待收敛的值。
- * @param fallback 不是数组时返回的列表（存量配置或内置默认值）。
- * @returns 合法规则列表，长度不超过 `RETRY_MAX_RULES`。
- */
-function normalizeRetryRules(value: unknown, fallback: readonly RetryRule[]): readonly RetryRule[] {
-  if (!Array.isArray(value)) return fallback
-  const rules: RetryRule[] = []
-  const seen = new Set<string>()
-  for (const [index, entry] of value.slice(0, RETRY_MAX_RULES).entries()) {
-    const rule = sanitizeRetryRule(entry, index)
-    let id = rule.id
-    let suffix = 2
-    while (seen.has(id)) {
-      id = `${rule.id}-${suffix}`
-      suffix += 1
-    }
-    seen.add(id)
-    rules.push(id === rule.id ? rule : { ...rule, id })
-  }
-  return rules
-}
-
-/**
- * 把一份来历不明的配置收敛成合法配置。
- * @param value 待收敛的值（文件内容或请求体）。
- * @returns 逐字段校验后的配置；字段缺失时用内置默认值。
- */
-function normalizeRetryPrefs(value: unknown): RetryPrefs {
-  if (value === null || typeof value !== 'object') return DEFAULT_RETRY_PREFS
-  const record = value as Record<string, unknown>
-  return {
-    enabled: booleanOr(record.enabled, DEFAULT_RETRY_PREFS.enabled),
-    rules: normalizeRetryRules(record.rules, DEFAULT_RETRY_PREFS.rules),
-  }
-}
-
-/**
- * 读取 Host 上保存的重试配置。
- * @returns `stored` 表示文件是否真的存在；`prefs` 是逐字段校验后的配置，
- *   文件缺失或损坏时是内置默认值（默认只拦并发限流）。
- */
-function readRetryPrefs(): { stored: boolean; prefs: RetryPrefs } {
-  let raw: string
-  try {
-    raw = readFileSync(retryPrefsFile(), 'utf8')
-  } catch (_error) {
-    return { stored: false, prefs: DEFAULT_RETRY_PREFS }
-  }
-  try {
-    const parsed: unknown = JSON.parse(raw)
-    return { stored: true, prefs: normalizeRetryPrefs(parsed) }
-  } catch (_error) {
-    return { stored: true, prefs: DEFAULT_RETRY_PREFS }
-  }
-}
-
-/**
- * 保存重试配置。
- * @param prefs 已收敛的完整配置。
- * @returns 实际生效的配置（与入参相同）。
- * @throws 目录或文件无法写入时抛错（调用方会把它折成 JSON 错误）。
- */
-function writeRetryPrefs(prefs: RetryPrefs): RetryPrefs {
-  const file = retryPrefsFile()
-  mkdirSync(dirname(file), { recursive: true })
-  writeFileSync(file, `${JSON.stringify(prefs)}\n`, 'utf8')
-  return prefs
-}
-
-/**
- * 把请求体合并进当前配置；`rules` 出现时整体替换，不出现时保留原列表。
- * @param current 当前配置。
- * @param body 请求体（字段类型未知）。
- * @returns 合并并收敛后的配置。
- */
-function mergeRetryPrefs(current: RetryPrefs, body: Record<string, unknown>): RetryPrefs {
-  return {
-    enabled: booleanOr(body.enabled, current.enabled),
-    rules: body.rules === undefined ? current.rules : normalizeRetryRules(body.rules, current.rules),
-  }
-}
-
-/**
- * 判断一条规则是否命中一次失败。
- *
- * 匹配口径只有两条：失败码精确相等、文案不区分大小写包含；空值表示任意。
- * 这不是正则，所以用户输入不会带来回溯风险。
- * @param rule 规则。
- * @param failure 失败码与文案。
- * @returns 命中返回 true。
- */
-function ruleMatches(rule: RetryRule, failure: { readonly code: string; readonly message: string }): boolean {
-  if (!rule.enabled) return false
-  if (rule.code !== '' && rule.code !== failure.code.toUpperCase()) return false
-  if (rule.match === '') return true
-  return failure.message.toLowerCase().includes(rule.match.toLowerCase())
-}
-
-/**
- * 算出第 `attempt` 次重试前要等多久。
- *
- * 提供方给了合法的 `Retry-After` 就听它的（封顶在规则的 `maxDelayMs`）；
- * 否则按 `initialDelayMs × 2^(attempt-1)` 指数退避，并加对称抖动：多个会话
- * 同时被限流时，抖动能把它们错开，不至于一起撞回去。
- * @param rule 命中的规则。
- * @param attempt 这是第几次重试（从 1 开始）。
- * @param providerRetryAfterMs 提供方给出的等待毫秒数（可缺省）。
- * @returns 等待毫秒数，落在 `[RETRY_MIN_DELAY_MS, rule.maxDelayMs]` 内。
- */
-function retryDelayMs(rule: RetryRule, attempt: number, providerRetryAfterMs: number | undefined): number {
-  if (
-    providerRetryAfterMs !== undefined &&
-    Number.isFinite(providerRetryAfterMs) &&
-    providerRetryAfterMs > 0
-  ) {
-    return Math.min(Math.max(Math.round(providerRetryAfterMs), RETRY_MIN_DELAY_MS), rule.maxDelayMs)
-  }
-  const exponent = Math.min(Math.max(attempt - 1, 0), 20)
-  const grown = Math.min(rule.initialDelayMs * 2 ** exponent, rule.maxDelayMs)
-  const jitter = 1 - rule.jitterRatio + 2 * rule.jitterRatio * Math.random()
-  return Math.min(Math.max(Math.round(grown * jitter), RETRY_MIN_DELAY_MS), rule.maxDelayMs)
-}
-
-/**
- * 可取消的等待。
- * @param delayMs 等待毫秒数。
- * @param signal 取消信号（用户中断本轮，或插件卸载）。
- * @returns 正常等完返回 true；被取消返回 false。
- */
-function waitForRetry(delayMs: number, signal: AbortSignal): Promise<boolean> {
-  if (signal.aborted) return Promise.resolve(false)
-  return new Promise((resolve) => {
-    const timer = setTimeout(() => {
-      signal.removeEventListener('abort', onAbort)
-      resolve(true)
-    }, delayMs)
-    /** 取消时立刻收掉定时器，别让等待继续占着事件循环。 */
-    function onAbort(): void {
-      clearTimeout(timer)
-      resolve(false)
-    }
-    signal.addEventListener('abort', onAbort, { once: true })
-  })
-}
-
-/** 最近发生的重试（新的在前）；只在 Host 进程内存在，供设置页观察。 */
-const recentRetries: RetryEventRecord[] = []
-
-/**
- * 记一条重试记录，并裁掉超出上限的旧记录。
- * @param record 本次重试的事实。
- */
-function recordRetry(record: RetryEventRecord): void {
-  recentRetries.unshift(record)
-  if (recentRetries.length > RETRY_EVENT_LIMIT) recentRetries.length = RETRY_EVENT_LIMIT
-}
-
-/** 一次挂载期内重试监听器需要的运行态。 */
-interface RetryRuntime {
-  /** 插件生命周期信号：卸载后不再接管任何失败。 */
-  readonly lifetime: AbortSignal
-  /** 「agent + 轮 + 步 + 规则」→ 已经重试过几次。 */
-  readonly budget: Map<string, number>
-}
-
-/**
- * `agent/request-error` waterfall 的监听体：决定这次失败要不要等一会儿重跑。
- *
- * 顺序上是「先看总开关，再看第一条命中的规则，再看这条规则还剩几次额度」；
- * 任何一步不满足都把决定交回下游（`next()`），让 DSH 自己去结束这一轮。
- * 等待期间不写会话日志：失败与等待都不该进入模型可见内容。
- * @param payload 失败事实。
- * @param next 下游的决定（可能是 dsh-llm-retry 自己的策略）。
- * @param runtime 插件生命周期与重试计数。
- * @returns 接管时返回 `{ kind: 'retry' }`；放弃时返回下游结论或 `undefined`。
- */
-async function recoverRequestError(
-  payload: HostRequestErrorPayload,
-  next: () => Promise<HostRequestErrorAction>,
-  runtime: RetryRuntime,
-): Promise<HostRequestErrorAction> {
-  if (runtime.lifetime.aborted) return undefined
-  const { prefs } = readRetryPrefs()
-  if (!prefs.enabled) return next()
-  const rule = prefs.rules.find((candidate) => ruleMatches(candidate, payload.failure))
-  if (rule === undefined) return next()
-  // 计数键带上轮与步：新一轮、下一步自然重新开始记额度，不需要事件驱动的清理。
-  const key = `${payload.agent.id}\u0000${payload.turn}\u0000${payload.step}\u0000${rule.id}`
-  const used = runtime.budget.get(key) ?? 0
-  if (used >= rule.maxRetries) return next()
-  if (runtime.budget.size >= RETRY_BUDGET_LIMIT) runtime.budget.clear()
-  const attempt = used + 1
-  runtime.budget.set(key, attempt)
-  const delayMs = retryDelayMs(rule, attempt, payload.failure.providerRetryAfterMs)
-  recordRetry({
-    time: Date.now(),
-    provider: payload.provider,
-    code: payload.failure.code,
-    message: payload.failure.message.slice(0, RETRY_MESSAGE_MAX),
-    ruleId: rule.id,
-    attempt,
-    maxRetries: rule.maxRetries,
-    delayMs,
-  })
-  const waited = await waitForRetry(delayMs, AbortSignal.any([payload.signal, runtime.lifetime]))
-  return waited ? { kind: 'retry' } : undefined
-}
-
-/**
- * 处理 `/feature-hub/retry/prefs`：读取或保存重试规则。
- * @param req 已通过认证的请求。
- * @param res 响应对象。
- */
-async function retryPrefsRoute(req: HostRequest, res: HostResponse): Promise<void> {
-  try {
-    if (req.method === 'GET') {
-      const { stored, prefs } = readRetryPrefs()
-      json(res, 200, { ok: true, stored, prefs })
-      return
-    }
-    if (req.method !== 'POST') {
-      json(res, 405, { ok: false, error: { code: 'method-not-allowed', message: 'use GET or POST' } })
-      return
-    }
-    const body = await readJson(req)
-    const saved = writeRetryPrefs(mergeRetryPrefs(readRetryPrefs().prefs, body))
-    json(res, 200, { ok: true, stored: true, prefs: saved })
-  } catch (error) {
-    const message = error instanceof Error ? error.message : String(error)
-    json(res, 200, { ok: false, error: { code: 'retry-prefs-failed', message } })
-  }
-}
-
-/**
- * 处理 `/feature-hub/retry/events`：读取或清空最近的重试记录。
- * @param req 已通过认证的请求。
- * @param res 响应对象。
- */
-async function retryEventsRoute(req: HostRequest, res: HostResponse): Promise<void> {
-  if (req.method === 'GET') {
-    json(res, 200, { ok: true, events: recentRetries })
-    return
-  }
-  if (req.method === 'POST') {
-    recentRetries.length = 0
-    json(res, 200, { ok: true, events: recentRetries })
-    return
-  }
-  json(res, 405, { ok: false, error: { code: 'method-not-allowed', message: 'use GET or POST' } })
-}
-
-/**
- * 处理 `/feature-hub/retry/simulate`：用手写的失败试算哪条规则会命中。
- *
- * 设置页靠它验证规则写得对不对，不用真的等一次线上失败。试算不消耗重试额度，
- * 也不再写一条「最近触发」——它没有真的重试过。
- * @param req 已通过认证的请求。
- * @param res 响应对象。
- */
-async function retrySimulateRoute(req: HostRequest, res: HostResponse): Promise<void> {
-  if (req.method !== 'POST') {
-    json(res, 405, { ok: false, error: { code: 'method-not-allowed', message: 'use POST' } })
-    return
-  }
-  try {
-    const body = await readJson(req)
-    const failure = {
-      code: textOr(body.code, '', RETRY_CODE_MAX).toUpperCase(),
-      message: textOr(body.message, '', RETRY_MESSAGE_MAX),
-    }
-    const { prefs } = readRetryPrefs()
-    const rule = prefs.enabled ? prefs.rules.find((candidate) => ruleMatches(candidate, failure)) : undefined
-    const matched: RetrySimulation | null =
-      rule === undefined
-        ? null
-        : { ruleId: rule.id, delayMs: retryDelayMs(rule, 1, undefined), maxRetries: rule.maxRetries }
-    json(res, 200, { ok: true, matched })
-  } catch (error) {
-    const message = error instanceof Error ? error.message : String(error)
-    json(res, 200, { ok: false, error: { code: 'retry-simulate-failed', message } })
-  }
-}
-
 /** Host 侧 `connection` 服务里本插件用到的那一小部分。 */
 interface ConnectionFace {
   requestRejection?(request: {
@@ -930,20 +501,6 @@ async function applyAction(input: GitActionInput): Promise<RepoState> {
 export function apply(ctx: HostContext): void {
   const connection = ctx.get('connection') as ConnectionFace | undefined
 
-  // 「失败重试」：监听模型请求失败，按规则等待后接管重跑。生命周期信号在插件
-  // 卸载时 abort，正在等待的重试立刻放行，不留悬空定时器。
-  const lifetime = new AbortController()
-  const retryBudget = new Map<string, number>()
-  ctx.effect(() => {
-    const dispose = ctx.on('agent/request-error', (payload, next) =>
-      recoverRequestError(payload, next, { lifetime: lifetime.signal, budget: retryBudget }),
-    )
-    return () => {
-      dispose()
-      lifetime.abort()
-    }
-  }, 'feature-hub:retry listener')
-
   ctx.effect(
     () =>
       ctx.webServer.register({
@@ -968,18 +525,6 @@ export function apply(ctx: HostContext): void {
           }
           if (url.pathname === `${ROUTE_PREFIX}/notify/prefs`) {
             await prefsRoute(req, res)
-            return
-          }
-          if (url.pathname === `${ROUTE_PREFIX}/retry/prefs`) {
-            await retryPrefsRoute(req, res)
-            return
-          }
-          if (url.pathname === `${ROUTE_PREFIX}/retry/events`) {
-            await retryEventsRoute(req, res)
-            return
-          }
-          if (url.pathname === `${ROUTE_PREFIX}/retry/simulate`) {
-            await retrySimulateRoute(req, res)
             return
           }
           if (url.pathname !== `${ROUTE_PREFIX}/git`) {

@@ -83,10 +83,10 @@ function writeActiveTab(id: string): void {
 }
 
 /**
- * 设置入口与页头的图标：四枚圆角色块排成方阵，取「功能集」之意。
+ * 设置入口与页头的图标：三层叠放的「面板」，取「功能集」是多个功能的集合之意。
  *
- * 四个颜色分别对应四个功能（藤黄 / 朱砂 / 竹青 / 石青）。刻意做成彩色：
- * 设置导航里其余图标都是单色线稿，这一枚让「功能集」一眼可辨。
+ * 形制与设置页其它图标一致（24 网格、1.8 描边、圆头圆角、`currentColor`）：
+ * 设置导航里所有图标都是同一套线稿，这一枚不再用四色色块破坏队列。
  * @param props 外壳给的尺寸。
  * @returns 内联 SVG。
  */
@@ -101,11 +101,14 @@ export function FeatureHubSettingsIcon(props: { size?: number }): ReactElement {
       'aria-hidden': true,
       focusable: false,
       fill: 'none',
+      stroke: 'currentColor',
+      'stroke-width': 1.8,
+      'stroke-linecap': 'round',
+      'stroke-linejoin': 'round',
     },
-    h('rect', { x: 3, y: 3, width: 8.2, height: 8.2, rx: 2.4, fill: 'var(--fh-tone-gold)' }),
-    h('rect', { x: 12.8, y: 3, width: 8.2, height: 8.2, rx: 2.4, fill: 'var(--fh-tone-red)' }),
-    h('rect', { x: 3, y: 12.8, width: 8.2, height: 8.2, rx: 2.4, fill: 'var(--fh-tone-green)' }),
-    h('rect', { x: 12.8, y: 12.8, width: 8.2, height: 8.2, rx: 2.4, fill: 'var(--fh-tone-blue)' }),
+    h('path', { d: 'M12 3.4 20.4 7.6 12 11.8 3.6 7.6 12 3.4Z' }),
+    h('path', { d: 'm3.6 12.1 8.4 4.2 8.4-4.2' }),
+    h('path', { d: 'm3.6 16.3 8.4 4.2 8.4-4.2', opacity: 0.55 }),
   )
 }
 

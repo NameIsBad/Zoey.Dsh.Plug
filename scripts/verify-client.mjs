@@ -434,8 +434,7 @@ const settingsInjected = settingsEntry === undefined ? {} : settingsEntry.option
 const panels = Array.isArray(settingsInjected.panels) ? settingsInjected.panels : []
 check(
   'the settings page assembles one panel per feature',
-  panels.map((panel) => panel.id).join(',') ===
-    'recent-tasks,compact-context,composer-resize,task-notify,retry-guard',
+  panels.map((panel) => panel.id).join(',') === 'recent-tasks,compact-context,composer-resize,task-notify',
   JSON.stringify(panels.map((panel) => panel.id)),
 )
 check(
@@ -453,15 +452,9 @@ check(
   panels.every((panel) => typeof panel.icon === 'function' && typeof panel.tone === 'string'),
   JSON.stringify(panels.map((panel) => [panel.id, panel.tone])),
 )
-const retryPanel = panels.find((panel) => panel.id === 'retry-guard')
-check(
-  'retry-guard is a violet card with its own icon',
-  retryPanel !== undefined && retryPanel.tone === 'violet' && typeof retryPanel.icon === 'function',
-  JSON.stringify(retryPanel === undefined ? null : retryPanel.tone),
-)
 check(
   'settings panel titles resolve from feature dictionaries',
-  panels.length === 5 && panels[0].t('settings.title') === '最近任务',
+  panels.length === 4 && panels[0].t('settings.title') === '最近任务',
   panels.length === 0 ? 'no panels' : String(panels[0].t('settings.title')),
 )
 
@@ -515,7 +508,7 @@ const settingsTree =
     : settingsEntry.component({ t: ctx.locale.bind('feature-hub.settings'), panels })
 const tabNodes = collectByClass(settingsTree, 'fh-set-tab')
 const panelNodes = collectByClass(settingsTree, 'fh-set-panel')
-check('settings page renders one tab per feature', tabNodes.length === 5, String(tabNodes.length))
+check('settings page renders one tab per feature', tabNodes.length === 4, String(tabNodes.length))
 check(
   'each tab carries its feature tone and accessible tab state',
   tabNodes.every(
@@ -528,10 +521,10 @@ check(
 )
 check(
   'only the first tab is selected and only its panel is shown',
-  tabNodes.length === 5 &&
+  tabNodes.length === 4 &&
     tabNodes[0].props['aria-selected'] === true &&
     tabNodes.slice(1).every((node) => node.props['aria-selected'] === false) &&
-    panelNodes.length === 5 &&
+    panelNodes.length === 4 &&
     panelNodes[0].props.hidden === false &&
     panelNodes.slice(1).every((node) => node.props.hidden === true),
   JSON.stringify(panelNodes.map((node) => node.props.hidden)),
@@ -546,89 +539,6 @@ check(
   JSON.stringify(panelNodes.map((node) => [node.props.id, node.props['aria-labelledby']])),
 )
 
-// 失败重试卡片：正常路径要等 effect 从 Host 读取，Node 里没有 effect，于是用
-// 自检入口塞一份配置，把「已经有规则」的整张卡片真的渲染一遍。
-check('exports the retry-card seed', typeof plugin.seedRetryGuardPrefs === 'function')
-plugin.seedRetryGuardPrefs({
-  enabled: true,
-  rules: [
-    {
-      id: 'concurrency-limit',
-      enabled: true,
-      code: 'PI_AI_ERROR',
-      match: 'concurrency limit',
-      maxRetries: 6,
-      initialDelayMs: 5000,
-      maxDelayMs: 120000,
-      jitterRatio: 0.2,
-    },
-  ],
-})
-const guardPanel = panels.find((panel) => panel.id === 'retry-guard')
-const guardTree =
-  guardPanel === undefined
-    ? null
-    : renderDeep(guardPanel.component({ t: ctx.locale.bind('feature-hub.retry-guard') }))
-const guardRules = collectByClass(guardTree, 'fh-rg-rule')
-check('retry card renders one bounded block per rule', guardRules.length === 1, String(guardRules.length))
-const guardSelects = collectByClass(guardTree, 'fh-set-select')
-const codeSelect = guardSelects.find((node) => node.props['aria-label'] === '失败码')
-const matchSelect = guardSelects.find((node) => node.props['aria-label'] === '错误文案包含')
-check(
-  'both rule fields render as dropdowns carrying the configured values',
-  guardSelects.length === 2 &&
-    codeSelect !== undefined &&
-    codeSelect.props.value === 'PI_AI_ERROR' &&
-    matchSelect !== undefined &&
-    matchSelect.props.value === 'concurrency limit',
-  JSON.stringify(guardSelects.map((node) => node.props.value)),
-)
-check(
-  'the code dropdown lists every preset plus any/custom entries',
-  codeSelect !== undefined &&
-    codeSelect.children.length === 8 &&
-    codeSelect.children.some((option) => option.props.value === 'PI_AI_ERROR') &&
-    codeSelect.children.some((option) => option.props.value === ''),
-  JSON.stringify(codeSelect === undefined ? null : codeSelect.children.map((option) => option.props.value)),
-)
-check(
-  'the rule exposes three steppers for attempts and waits',
-  collectByClass(guardTree, 'fh-set-stepper').length === 3,
-  String(collectByClass(guardTree, 'fh-set-stepper').length),
-)
-check(
-  'the empty retry log says so instead of rendering a blank list',
-  collectByClass(guardTree, 'fh-rg-events').length === 0 &&
-    collectByClass(guardTree, 'fh-rg-empty').length >= 1,
-)
-
-// 手输过的码不在下拉里：卡片应该退回输入框，而不是让下拉显示成别的选项。
-plugin.seedRetryGuardPrefs({
-  enabled: true,
-  rules: [
-    {
-      id: 'custom',
-      enabled: true,
-      code: 'HTTP_503',
-      match: 'upstream connect error',
-      maxRetries: 2,
-      initialDelayMs: 1000,
-      maxDelayMs: 4000,
-      jitterRatio: 0,
-    },
-  ],
-})
-const customTree = renderDeep(guardPanel.component({ t: ctx.locale.bind('feature-hub.retry-guard') }))
-const customInputs = collectByClass(customTree, 'fh-set-input')
-check(
-  'an unknown code falls back to the custom input',
-  collectByClass(customTree, 'fh-set-select').length === 0 &&
-    customInputs.some((node) => node.props['aria-label'] === '失败码' && node.props.value === 'HTTP_503') &&
-    customInputs.some(
-      (node) => node.props['aria-label'] === '错误文案包含' && node.props.value === 'upstream connect error',
-    ),
-  JSON.stringify(customInputs.map((node) => [node.props['aria-label'], node.props.value])),
-)
 // 输入框高度卡片：一行读数（自动 / 固定）、一个步进器、一个「恢复自动」按钮。
 const resizePanel = panels.find((panel) => panel.id === 'composer-resize')
 const resizeTree =
@@ -662,18 +572,17 @@ check(
 check('occupant uses the hub sidebar namespace', occupant.options.locale === 'feature-hub.sidebar')
 check(
   'every feature registers its dictionaries',
-  localeRegistrations.length === 8 &&
+  localeRegistrations.length === 7 &&
     localeRegistrations.some((entry) => entry.ns === 'feature-hub.sidebar') &&
     localeRegistrations.some((entry) => entry.ns === 'feature-hub.recent-tasks') &&
     localeRegistrations.some((entry) => entry.ns === 'feature-hub.settings') &&
     localeRegistrations.some((entry) => entry.ns === 'feature-hub.branch') &&
     localeRegistrations.some((entry) => entry.ns === 'feature-hub.composer-resize') &&
-    localeRegistrations.some((entry) => entry.ns === 'feature-hub.task-notify') &&
-    localeRegistrations.some((entry) => entry.ns === 'feature-hub.retry-guard'),
+    localeRegistrations.some((entry) => entry.ns === 'feature-hub.task-notify'),
   JSON.stringify(localeRegistrations.map((entry) => entry.ns)),
 )
-check('every feature installs its stylesheet', styleElements.length === 9, String(styleElements.length))
-check('one effect per resource plus the registrations', effects.length === 26, String(effects.length))
+check('every feature installs its stylesheet', styleElements.length === 8, String(styleElements.length))
+check('one effect per resource plus the registrations', effects.length === 24, String(effects.length))
 check('shell component is a function', typeof occupant.component === 'function')
 
 const injected = occupant.options.inject()
@@ -809,16 +718,6 @@ check(
     typeof notifyDict.zh['toast.completed'] === 'string' &&
     typeof notifyDict.en['toast.completed'] === 'string',
 )
-const retryDict = dictionaries.get('feature-hub.retry-guard')
-check(
-  'retry-guard dictionaries cover both locales and the rule copy',
-  retryDict !== undefined &&
-    typeof retryDict.zh['settings.title'] === 'string' &&
-    typeof retryDict.en['settings.title'] === 'string' &&
-    typeof retryDict.zh['rule.match'] === 'string' &&
-    typeof retryDict.en['try.matched'] === 'string',
-  retryDict === undefined ? 'no dictionary' : String(Object.keys(retryDict.zh).length),
-)
 const statusListeners = new Set()
 let statusSnapshot = new Map()
 let errorListener = null
@@ -839,16 +738,14 @@ const notifyCtx = {
   ...ctx,
   get(name) {
     if (name === 'sessions') return fakeSessions
-    if (name === 'uiSession') {
+    if (name === 'uiSession.sessionStatus') {
       return {
-        sessionStatus: {
-          getSnapshot: () => statusSnapshot,
-          subscribe(listener) {
-            statusListeners.add(listener)
-            return () => {
-              statusListeners.delete(listener)
-            }
-          },
+        getSnapshot: () => statusSnapshot,
+        subscribe(listener) {
+          statusListeners.add(listener)
+          return () => {
+            statusListeners.delete(listener)
+          }
         },
       }
     }
@@ -866,6 +763,37 @@ const notifyCtx = {
     return () => {}
   },
 }
+/**
+ * 回归：DSH 0.3 把 `uiSession.sessionStatus` 注册成独立子服务，读 `ctx.uiSession`
+ * 上的同名属性会被 Cordis 以「without inject」抛错。引擎必须只按服务名取值，
+ * 否则整个 Client apply 会被一处属性读取带崩（插件从界面上整块消失）。
+ */
+let guardedServiceReads = 0
+const guardedCtx = {
+  ...ctx,
+  get(name) {
+    if (name === 'uiSession') {
+      guardedServiceReads += 1
+      throw new Error('cannot get property "sessionStatus" without inject')
+    }
+    if (name === 'uiSession.sessionStatus') {
+      return {
+        getSnapshot: () => new Map(),
+        subscribe() {
+          return () => {}
+        },
+      }
+    }
+    return undefined
+  },
+  on() {
+    return () => {}
+  },
+}
+const guardedEngine = plugin.createTaskNotifyEngine(guardedCtx, (key) => key)
+check('the engine reads the status table by service name, never through uiSession', guardedServiceReads === 0)
+guardedEngine.dispose()
+
 const notifyEngine = plugin.createTaskNotifyEngine(notifyCtx, (key) => key)
 // 提醒先走 Host 路由（Promise），VM 里 fetch 不可用会退回窗口内提醒；
 // 这两种路径都在微任务里结算，所以每次派发后要让出一个宏任务。
@@ -964,16 +892,14 @@ const titleCtx = {
         },
       }
     }
-    if (name === 'uiSession') {
+    if (name === 'uiSession.sessionStatus') {
       return {
-        sessionStatus: {
-          getSnapshot: () => titleSnapshot,
-          subscribe(listener) {
-            titleListeners.add(listener)
-            return () => {
-              titleListeners.delete(listener)
-            }
-          },
+        getSnapshot: () => titleSnapshot,
+        subscribe(listener) {
+          titleListeners.add(listener)
+          return () => {
+            titleListeners.delete(listener)
+          }
         },
       }
     }

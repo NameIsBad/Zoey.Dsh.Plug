@@ -1,9 +1,8 @@
 /**
- * 「功能集」设置页的通用控件：开关、步进器、滑杆、按钮、输入框、下拉选择、
- * 设置行与分组。
+ * 「功能集」设置页的通用控件：开关、步进器、滑杆、数值胶囊、按钮、设置行与分组。
  *
- * 为什么放在 `lib/`：最近任务、压缩上下文、输入框高度、任务提醒、失败重试五个
- * 功能的设置面板都要用同一套控件与交互，写在各自的 `settings.ts` 里会复制五遍，
+ * 为什么放在 `lib/`：最近任务、压缩上下文、输入框高度、任务提醒四个
+ * 功能的设置面板都要用同一套控件与交互，写在各自的 `settings.ts` 里会复制四遍，
  * 外观也会慢慢走样。页面壳（`features/settings`）只提供 `.fh-set-*` 样式契约与
  * 卡片框架，控件结构与无障碍语义由这里统一给出。
  *
@@ -11,7 +10,7 @@
  * 每个控件都是受控组件：值由功能面板持有，改动通过回调交回去。
  */
 
-import type { CSSProperties, ChangeEvent, ReactElement, ReactNode } from 'react'
+import type { CSSProperties, ReactElement, ReactNode } from 'react'
 
 const { useEffect, useState } = React
 
@@ -105,49 +104,6 @@ export function SettingsSwitch(props: SettingsSwitchProps): ReactElement {
     >
       <span className="fh-set-switch-thumb" aria-hidden />
     </button>
-  )
-}
-
-/** 文本输入框入参。 */
-export interface SettingsInputProps {
-  /** 当前值。 */
-  readonly value: string
-  /** 无障碍标签（通常就是左侧标题）。 */
-  readonly label: string
-  /** 空值时的占位提示（例如可用的失败码）。 */
-  readonly placeholder?: string
-  /** 最大字符数；Host 侧另有自己的裁剪上限。 */
-  readonly maxLength?: number
-  /** 是否禁用。 */
-  readonly disabled?: boolean
-  /** 每次输入后调用（受控：值由功能面板持有）。 */
-  readonly onChange: (value: string) => void
-}
-
-/**
- * 单行文本输入框：与步进器同高同圆角，聚焦时描边换成卡片强调色。
- *
- * 为什么不做「失焦才提交」：规则里的失败码与文案是边想边改的，立即回写能让
- * 「试算」按钮拿到最新值；真正的落盘由功能面板做防抖，不在这里。
- * @param props 值、标签、占位与回调。
- * @returns 输入框元素。
- */
-export function SettingsInput(props: SettingsInputProps): ReactElement {
-  return (
-    <input
-      type="text"
-      className="fh-set-input"
-      aria-label={props.label}
-      placeholder={props.placeholder}
-      maxLength={props.maxLength}
-      disabled={props.disabled === true}
-      spellCheck={false}
-      autoComplete="off"
-      value={props.value}
-      onChange={(event: ChangeEvent<HTMLInputElement>) => {
-        props.onChange(event.currentTarget.value)
-      }}
-    />
   )
 }
 
@@ -322,41 +278,6 @@ export function SettingsSlider(props: SettingsSliderProps): ReactElement {
         {props.suffix ?? ''}
       </span>
     </div>
-  )
-}
-
-/** 文字下拉选择入参。 */
-export interface SettingsSelectProps {
-  /** 当前值；必须能在 {@link SettingsSelectProps.options} 里找到。 */
-  readonly value: string
-  /** 无障碍标签（说明这是哪个字段）。 */
-  readonly label: string
-  /** 候选项；`label` 是显示文案。 */
-  readonly options: readonly { readonly value: string; readonly label: string }[]
-  /** 选择后调用。 */
-  readonly onChange: (value: string) => void
-}
-
-/**
- * 下拉选择：与输入框同高同圆角，保留原生下拉箭头与键盘行为。
- *
- * 为什么不自绘弹层：原生 `<select>` 的展开列表由系统渲染，跨主题、跨缩放都
- * 不会出现「列表看不见 / 被裁掉」，也不需要 `popover` 或 portal。
- * @param props 当前值、候选与回调。
- * @returns 下拉元素。
- */
-export function SettingsSelect(props: SettingsSelectProps): ReactElement {
-  return (
-    <select
-      className="fh-set-select"
-      aria-label={props.label}
-      value={props.value}
-      onChange={(event: ChangeEvent<HTMLSelectElement>) => {
-        props.onChange(event.currentTarget.value)
-      }}
-    >
-      {props.options.map((option) => h('option', { key: option.value, value: option.value }, option.label))}
-    </select>
   )
 }
 

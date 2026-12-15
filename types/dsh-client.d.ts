@@ -443,68 +443,12 @@ declare global {
     readonly t: Translate
   }
 
-  /**
-   * 一次模型请求失败里本插件读取的字段。
-   *
-   * DSH 在最终适配器边界把提供方错误归一化成这个形状；`code` 是稳定失败码
-   * （例如 `PI_AI_ERROR`、`RATE_LIMIT`），`message` 只是给人看的原文——
-   * 判断能不能重试要同时看两者，因为 pi-ai 适配器只能从文案推断语义。
-   */
-  interface HostLlmFailure {
-    /** 可直接展示的失败原文。 */
-    readonly message: string
-    /** 稳定失败码。 */
-    readonly code: string
-    /** 提供方给出的 `Retry-After`（毫秒）；没有时为 undefined。 */
-    readonly providerRetryAfterMs?: number
-  }
-
-  /** `agent/request-error` waterfall 的入参（本插件只读这几个字段）。 */
-  interface HostRequestErrorPayload {
-    /** 失败的那次请求所属的 agent；`id` 用于区分同一步骤的不同 agent。 */
-    readonly agent: { readonly id: string }
-    /** 失败所在的轮次。 */
-    readonly turn: number
-    /** 失败所在的步骤。 */
-    readonly step: number
-    /** 本次请求选中的提供方路由名。 */
-    readonly provider: string
-    /** 归一化后的失败信息。 */
-    readonly failure: HostLlmFailure
-    /** 该轮的取消信号：用户中断或插件卸载时它会 abort。 */
-    readonly signal: AbortSignal
-  }
-
-  /**
-   * waterfall 监听者的返回值。
-   *
-   * 返回 `{ kind: 'retry' }` 表示自己接管恢复（循环会在同一轮里重跑该步）；
-   * 调用 `next()` 拿到下游的结论，或返回 `undefined` 表示放弃恢复、本次失败终结。
-   */
-  type HostRequestErrorAction = { readonly kind: 'retry' } | undefined
-
   /** Host 半边收到的 Cordis 上下文（本插件用到的子集）。 */
   interface HostContext {
     /** 注册一个随插件卸载回收的副作用。 */
     effect(factory: () => () => void, label?: string): void
     /** 读取一个可选服务；不存在时返回 undefined。 */
     get(service: string): unknown
-    /**
-     * 监听一个事件。
-     *
-     * Cordis 的事件沿上下文树向上派发，所以挂在插件上下文上的监听同样能收到
-     * agent 派发的事件（`@deepseek-ai/dsh-llm-retry` 就是同一个位置）。
-     * @param event 事件名。
-     * @param listener waterfall 监听者：读入参，用 `next()` 取下游结论。
-     * @returns 注销函数。
-     */
-    on(
-      event: 'agent/request-error',
-      listener: (
-        payload: HostRequestErrorPayload,
-        next: () => Promise<HostRequestErrorAction>,
-      ) => Promise<HostRequestErrorAction>,
-    ): () => void
     /** Web 服务器服务：注册路由。 */
     webServer: {
       register(route: {

@@ -11,7 +11,6 @@
 | 压缩上下文                   | 输入框工具行右侧          | 一键执行 `/compact`，不经过输入框、不动草稿                     |
 | 输入框高度 `composer-resize` | 输入框正上方（紧贴卡片）  | 一条把手，上下拖动就能把输入框拉高或压低（只改高度）            |
 | 任务提醒 `task-notify`       | Windows 通知中心          | 完成 / 失败 / 询问发系统通知，最小化或关闭到托盘仍收到          |
-| 失败重试 `retry-guard`       | Host 侧（设置页配置）     | 模型请求失败时按失败码 / 文案先等待再重跑，专治网关并发限流     |
 | 侧边栏外壳                   | 接管 `sidebar.workspaces` | 在上面功能之外，重建了工作区列表本身                            |
 
 > 侧边栏之所以要"接管"，是因为 DSH 的「工作区」列表没有"往里加一个分组"的扩展点：`sidebar.workspaces` 是单占位槽，想在列表里出现内容只能连列表一起渲染。接管后原生浏览区的部分能力未移植，见文末「已知缺口」。
@@ -82,21 +81,6 @@
 - 引擎**每次投递前都重读开关**，关掉总开关会立刻收走已经弹出的窗口内提醒；刚打开页面的一秒半内只建立基线不提醒。
 - **通知里显示的会话名**：优先用持久化标题，其次用标题投影，再次用宿主展示名（仅在它不像机器名时），然后退到项目目录名，最后才是「未命名会话」。会话 id（`session-…` UUID）永远不会出现在通知里——那条会话的标题还没生成、目录也未知时，宁可写「未命名会话」。窗口内提醒与系统通知用的是同一个名字。
 
-### 失败重试（`retry-guard`）
-
-- **解决的问题**：网关（例如自建的 OpenAI 兼容路由）在并发槽位满了时会回 `Concurrency limit exceeded for user, please retry later`。DSH 的 pi-ai 适配器只能按错误文本分类，这条文案一条规则都不命中，于是被归进**不可重试**的 `PI_AI_ERROR`，内置重试策略（默认只重试 `EMPTY_RESPONSE / RATE_LIMIT / SERVER / TIMEOUT / TRANSPORT`）直接放行，整轮回答当场失败。它是**等一会儿必然恢复**的失败，所以值得单独拦一层。
-- **怎么生效**：Host 监听 `agent/request-error` waterfall——和官方 `dsh-llm-retry` 是同一个扩展点，只是判断条件换成「失败码 + 错误文案」。命中规则后先按退避等待，再返回 `{ kind: 'retry' }`，循环就在**同一轮、同一步**里重跑；失败与等待都不写会话日志，模型看不到。
-- **默认规则**：码 `PI_AI_ERROR`、文案包含 `concurrency limit`（不区分大小写），最多 6 次；首次等 5 秒，之后每次翻倍，单次封顶 120 秒，带 20% 抖动（多个会话同时被限流时不会一起撞回去）。其余 `PI_AI_ERROR` 文案（协议错误、响应缺失）默认仍然直接失败。
-- **计数与取消**：重试额度按「agent + 轮 + 步 + 规则」记，轮到下一步自然重新开始；用户中断本轮或插件被卸载时，正在进行的等待立刻结束，不会留下悬空定时器。
-- **配置存在 Host**：`$DSH_HOME/feature-hub/retry-prefs.json`，与提醒偏好同一个目录。规则要在没有浏览器窗口时也生效，所以不存在 localStorage 里；同一台机器的所有窗口 / profile 看到同一份。
-- **设置位置**：「设置 → 功能集 → 失败重试」。总开关、规则列表（失败码 / 文案包含 / 最多重试次数 / 首次等待 / 最长等待）、增删规则，改完即时生效（400ms 防抖后落盘，不需要重载插件）。失败码与文案都是**下拉选择**：常用码（`PI_AI_ERROR`、`RATE_LIMIT`、`SERVER`…）与常用文案（`concurrency limit`、`rate limit`、`overloaded`…）直接选，选「自定义…」则换成输入框手输任意值，旁边的「常用」按钮切回下拉。
-- **试算**：卡片里粘一段失败原文就能看到会命中哪条规则、首次等多久（`POST /feature-hub/retry/simulate`），不用真的等一次线上失败。
-- **最近触发**：Host 内存里保留最近 50 条真实重试（码、文案、第几次、等了多久），`GET /feature-hub/retry/events` 读取、`POST` 清空；重载插件后清空。
-- **匹配口径**：失败码精确相等、文案是**不区分大小写的包含**匹配，空值表示任意；不是正则，所以用户输入不会带来回溯风险。
-- **与官方重试的关系**：某条路由的 `retryPolicy.retryableCodes` 里如果已经包含这个失败码，`dsh-llm-retry` 会先接管并返回 `retry`，本功能不会被调用——两者不会叠加等待。
-- **覆盖范围**：只作用于 agent 循环里的模型请求；直接 `ctx.llm.stream()` 的单次调用（例如会话标题生成）不经过这个扩展点，仍然只跑一次。
-- **改动后要重载**：监听器随 Host 插件行加载，改完 `index.js` 需要 `plugin_manager set_plugin`（disable → enable）才生效，与 git 路由的验证方式相同。
-
 ### 侧边栏外壳
 
 - 区头：`工作区` 标题、搜索、添加工作区。
@@ -106,7 +90,7 @@
 
 ### 外观与配色
 
-- **设置页「功能集」**：页头（彩色四色方块标 + 功能数徽标）下面是一排功能标签页（每个功能一个彩色图标 + 名称，键盘 ←/→/Home/End 可切换，上次停留的标签会记住），一次只看一个功能的设置；**标签放不下时按「一行三个」换行、每行居中**（`@container` 按内容列宽度判断，列宽 ≥690px 时回到自然宽度一行排开），功能数增减都不会出现"最后一个标签被拉成通栏"的坏样子。卡片里保留该功能的说明，再按「显示内容 / 速度与耗时 / 提醒时机」等分组。开关换成 38×22 胶囊、阈值用滑杆 + 常用值胶囊、条数用步进器，全部有键盘焦点环与禁用态。控件在 `client/src/lib/settings-controls.tsx`，标签页与卡片框架、`.fh-set-*` 样式契约在 `client/src/features/settings/`。
+- **设置页「功能集」**：页头（三层叠放的线稿标 + 功能数徽标）下面是一排功能标签页（每个功能一个彩色图标 + 名称，键盘 ←/→/Home/End 可切换，上次停留的标签会记住），一次只看一个功能的设置；**标签放不下时按「一行三个」换行、整行靠左**（`@container` 按内容列宽度判断，列宽 ≥690px 时回到自然宽度一行排开），功能数增减都不会出现"最后一个标签被拉成通栏"的坏样子。卡片里保留该功能的说明，再按「显示内容 / 速度与耗时 / 提醒时机」等分组。开关换成 38×22 胶囊、阈值用滑杆 + 常用值胶囊、条数用步进器，全部有键盘焦点环与禁用态。控件在 `client/src/lib/settings-controls.tsx`，标签页与卡片框架、`.fh-set-*` 样式契约在 `client/src/features/settings/`。
 - **一套国风强调色**（`client/src/lib/palette.ts`）：朱砂、藤黄、石青、竹青、紫棠、胭脂。浅色主题用压深的色值、深色主题用提亮的色值；只用于图标、图标底座、开关轨道、进度条与分组标记，文字与边框仍走 `--dsw-alias-*` 主题 token，所以两套主题下对比度都成立。
 - **侧边栏细节**：文件夹图标是同色低透明填充（悬停加深），最近任务计数是藤黄色胶囊；菜单、悬停卡片、对话框统一 12–18px 圆角与双层阴影，菜单选中项带主题蓝勾选、危险项悬停泛红。
 - 所有颜色都在 `light` 与 `dark` 两套 token 下实测过（设置页、侧边栏、菜单、悬停卡片）。
@@ -116,7 +100,7 @@
 源码是 **TypeScript**，运行时只认构建产物。
 
 ```
-index.ts                     Host 半边源码：/feature-hub/git（分支）+ /feature-hub/notify（Windows 通知）+ /feature-hub/retry（失败重试）
+index.ts                     Host 半边源码：/feature-hub/git（分支）+ /feature-hub/notify（Windows 通知）
 index.js                     构建产物（Node 入口，勿手改）
 cordis.patch.yml             插入 id=feature-hub 的插件行
 client/client.js             构建产物（唯一被浏览器加载的文件，勿手改）
@@ -128,15 +112,14 @@ client/src/features/settings/            设置页壳：页头、卡片框架、
 client/src/features/compact-context/     功能：压缩上下文按钮（index / runner / settings / threshold / locale / styles）
 client/src/features/composer-resize/     功能：输入框高度把手（index / height / seat / preferences / settings / locale / styles）
 client/src/features/task-notify/         功能：任务提醒（index / settings / engine / preferences / desktop-notify / locale / styles）
-client/src/features/retry-guard/         功能：失败重试（index / settings / prefs / locale / styles）
 client/src/lib/palette.ts                国风强调色变量（浅色 / 深色两套值）
-client/src/lib/settings-controls.tsx     设置页共用控件（开关 / 步进器 / 滑杆 / 数值胶囊 / 文字胶囊 / 按钮 / 输入框）
-client/src/lib/settings-icons.tsx        设置卡片图标（时钟 / 压缩 / 仪表 / 铃铛 / 双箭头 / 上下调整）
+client/src/lib/settings-controls.tsx     设置页共用控件（开关 / 步进器 / 滑杆 / 数值胶囊 / 文字胶囊 / 按钮）
+client/src/lib/settings-icons.tsx        设置卡片图标（时钟 / 压缩 / 铃铛 / 上下调整）
 client/src/lib/*.ts                      其它跨域共用工具（dom、status、time）
 client/src/types.ts                      本插件自有的类型（功能/设置描述对象、上下文等）
 types/dsh-client.d.ts        DSH 客户端环境声明（手写：插槽 props、React/h、Host 上下文）
 types/dsh-observed.generated.md  自动生成：当前 DSH 的真实数据形状 + 与契约的漂移报告
-types/wire.ts                两半边共享的线上结构（git / 通知 / 失败重试路由的请求与响应）
+types/wire.ts                两半边共享的线上结构（git / 通知路由的请求与响应）
 eslint.config.mjs            ESLint 扁平配置（含"禁止运行时 import react/react-dom/@deepseek-ai/*"）
 .prettierrc.json             Prettier 配置（无分号、单引号、宽度 110）
 scripts/build.mjs            esbuild：client/src/main.ts → client/client.js；index.ts → index.js

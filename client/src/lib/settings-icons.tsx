@@ -72,18 +72,6 @@ export function SettingsBellIcon(props: SettingsIconProps): ReactElement {
   )
 }
 
-/** 首尾相接的双箭头：失败重试。 */
-export function SettingsLoopIcon(props: SettingsIconProps): ReactElement {
-  return (
-    <Glyph {...props}>
-      <path d="M19.6 9.4A7.8 7.8 0 0 0 5.4 8" />
-      <path d="M19.6 4.4v5h-5" />
-      <path d="M4.4 14.6A7.8 7.8 0 0 0 18.6 16" />
-      <path d="M4.4 19.6v-5h5" />
-    </Glyph>
-  )
-}
-
 /** 上下双向箭头夹住一条横线：拖动调整输入框高度。 */
 export function SettingsResizeIcon(props: SettingsIconProps): ReactElement {
   return (

@@ -106,11 +106,6 @@ interface StatusFace {
   subscribe(listener: () => void): () => void
 }
 
-/** `uiSession` 服务里本引擎用到的一小部分。 */
-interface UiSessionFace {
-  readonly sessionStatus?: StatusFace
-}
-
 /** 远程事件服务里本引擎用到的一小部分。 */
 interface RemoteFace {
   $on(event: string, listener: (...args: readonly unknown[]) => void): () => void
@@ -478,8 +473,14 @@ export function createTaskNotifyEngine(ctx: ClientContext, t: Translate): TaskNo
   }
 
   const remote = ctx.get?.('remote') as RemoteFace | undefined
-  const uiSession = ctx.get?.('uiSession') as UiSessionFace | undefined
-  const statusSource = uiSession?.sessionStatus
+  /**
+   * 状态表是 `uiSession` 下的**可选子服务**，在 DSH 里注册成独立服务名
+   * `uiSession.sessionStatus`。直接在 `ctx.uiSession` 上读 `.sessionStatus` 会被
+   * Cordis 拒绝（没在 `inject` 里声明过的服务属性一律抛错，不会返回 undefined）；
+   * `ctx.get(name)` 的语义正是「读取服务、不要求 inject」，所以用它做可选读取：
+   * 宿主没有状态表时得到 undefined，优雅退回下面的远程状态事件。
+   */
+  const statusSource = ctx.get?.('uiSession.sessionStatus') as StatusFace | undefined
 
   if (
     statusSource !== undefined &&

@@ -2,9 +2,8 @@
 
 由 `pnpm run sync-types` 从已安装的 DSH 源码抽取，用于对照 `types/dsh-client.d.ts`。
 
-- 来源 DSH 版本：`0.2.2-rc.5`
+- 来源 DSH 版本：`0.3.0-rc.2`
 - `dsh-api-session-controller/src/client/sessions/service.ts`
-- `dsh-client-ui-session/src/client/index.ts`
 - `dsh-api-workspace-controller/src/types.ts`
 - `dsh-api-workspace-controller/src/client/model.ts`
 - `dsh-session/src/types.ts`
@@ -19,7 +18,6 @@
 
 
 - ℹ️ `SessionSummary.formatStatus`：上游新增/未声明，按需补充
-- ℹ️ `SessionListState.projectionsBySession`：上游新增/未声明，按需补充
 
 ## `dsh-api-session-controller/src/client/sessions/service.ts`
 
@@ -32,7 +30,7 @@
 | `displayTitle` | `string` | 否 |
 | `cwd` | `string` | 是 |
 | `parentId` | `SessionId` | 是 |
-| `origin` | `'subagent'` | 是 |
+| `origin` | `SessionOrigin` | 是 |
 | `formatStatus` | `SessionListEntry['formatStatus']` | 是 |
 | `running` | `boolean` | 否 |
 | `retainedBy` | `SessionRetainInfo['retainedBy']` | 否 |
@@ -48,41 +46,6 @@
 | `byId` | `Record<SessionId, SessionSummary>` | 否 |
 | `phase` | `SessionListPhase` | 否 |
 | `projectionsBySession` | `Readonly<Record<SessionId, SessionProjectionSnapshot>>` | 否 |
-
-## `dsh-client-ui-session/src/client/index.ts`
-
-### `SessionStatus`
-
-| 字段 | 类型 | 可选 |
-| --- | --- | --- |
-| `running` | `boolean \| undefined` | 否 |
-| `pendingInteraction` | `SessionPendingInteraction \| undefined` | 否 |
-| `completionUnread` | `boolean` | 否 |
-
-### `SessionStatusSnapshot`（类型别名）
-
-```ts
-ReadonlyMap<SessionId, SessionStatus>
-```
-
-### `SessionPendingInteraction`（类型别名）
-
-```ts
-[keyof SessionPendingInteractionMap] extends [never] ? SessionPendingInteractionBase : SessionPendingInteractionMap[keyof SessionPendingInteractionMap]
-```
-
-### `SessionPendingInteractionBase`
-
-| 字段 | 类型 | 可选 |
-| --- | --- | --- |
-| `key` | `string` | 否 |
-| `kind` | `string` | 否 |
-| `sessionId` | `SessionId` | 否 |
-
-### `SessionPendingInteractionMap`
-
-| 字段 | 类型 | 可选 |
-| --- | --- | --- |
 
 ## `dsh-api-workspace-controller/src/types.ts`
 
@@ -132,6 +95,8 @@ Branded<'SessionId'>
 | --- | --- | --- |
 | `referenceCount` | `number` | 否 |
 | `retainedBy` | `Readonly<Partial<Record<SessionReferenceSource, number>>>` | 否 |
+| `retainedFacets` | `Readonly<Partial<Record<SessionRetainFacet, number>>>` | 是 |
+| `connectionCount` | `number` | 是 |
 
 ## `dsh-api-session-controller/src/client/sessions/lineage.ts`
 
@@ -145,7 +110,7 @@ Branded<'SessionId'>
 | `running` | `boolean` | 否 |
 | `blank` | `boolean` | 否 |
 | `parentSessionId` | `SessionId` | 是 |
-| `origin` | `'subagent'` | 是 |
+| `origin` | `SessionOrigin` | 是 |
 | `formatStatus` | `SessionSummary['formatStatus']` | 是 |
 | `cwd` | `string` | 是 |
 | `projectionValues` | `Readonly<Partial<SessionProjectionSummaryValues>>` | 是 |

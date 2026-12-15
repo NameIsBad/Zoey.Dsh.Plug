@@ -42,7 +42,6 @@ import {
   taskNotify,
 } from './features/task-notify/index'
 import { taskNotifySettings } from './features/task-notify/settings'
-import { retryGuardSettings } from './features/retry-guard/settings'
 import { installStyles } from './lib/dom'
 import { PALETTE_STYLES } from './lib/palette'
 import {
@@ -114,7 +113,6 @@ export const SETTINGS: readonly SettingsItemDescriptor[] = [
   compactContextSettings,
   composerResizeSettings,
   taskNotifySettings,
-  retryGuardSettings,
 ]
 
 /** 一个功能贡献给总控的资源：字典与可选样式。 */
@@ -547,7 +545,6 @@ export { buildSidebarGroups } from './shell/tree'
 export { recentAcrossProjects }
 export { createTaskNotifyEngine }
 export { createCompactRunner }
-export { seedRetryGuardPrefs } from './features/retry-guard/settings'
 export {
   clampComposerHeight,
   composerHeightMax,

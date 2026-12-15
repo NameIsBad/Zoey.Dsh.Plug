@@ -75,16 +75,16 @@ export const styles = `
 
 /* ---- 标签页：一个功能一个标签，只有当前标签的卡片可见 ---- */
 /* 标签数会随功能增减（停用一个功能就少一个），所以这里不假设"一共几个"：
-   - 常规宽度（设置列 ≤ 690px）一行固定三个：6 个功能正好两行，5 个就是 3 + 2，
-     两行各自居中，不会出现"最后一个被拉成通栏"的坏样子；
-   - 列宽够 690px 以上时回到自然宽度一行排开（.fh-set 上限 720px，6 个标签
-     约 684px，放得下）。
+   - 常规宽度（设置列 ≤ 690px）一行固定三个，换行后**整行靠左**，
+     与页头、卡片同一条左边线，不会出现"每行各自居中"的错位感；
+   - 列宽够 690px 以上时回到自然宽度一行排开（.fh-set 上限 720px，4 个标签
+     约 456px，放得下），同样从左边线开始。
    之前用的 flex-grow: 1 才是截图里那个问题的根因：换行后剩下的那个标签
    吃到整行的剩余空间，长成一条通栏。 */
 .fh-set-tabs {
   display: flex;
   flex-wrap: wrap;
-  justify-content: center;
+  justify-content: flex-start;
   gap: 6px;
   margin: 0 2px 12px;
 }
@@ -370,53 +370,6 @@ export const styles = `
   color: var(--dsw-alias-label-secondary);
   font-size: 12px;
   line-height: 18px;
-}
-
-/* ---- 文本输入框（与步进器同高同圆角） ---- */
-.fh-set-input {
-  width: 232px;
-  max-width: 100%;
-  height: 32px;
-  padding: 0 10px;
-  border-radius: 10px;
-  border: 1px solid color-mix(in srgb, var(--dsw-alias-label-primary) 16%, transparent);
-  background: var(--dsw-alias-bg-layer-1);
-  color: var(--dsw-alias-label-primary);
-  font: inherit;
-  font-size: 13px;
-  line-height: 18px;
-  outline: none;
-}
-.fh-set-input::placeholder { color: var(--dsw-alias-label-secondary); opacity: 0.75; }
-.fh-set-input:hover:not(:disabled) {
-  border-color: color-mix(in srgb, var(--dsw-alias-label-primary) 26%, transparent);
-}
-.fh-set-input:focus-visible {
-  border-color: color-mix(in srgb, var(--fh-set-accent) 60%, transparent);
-}
-.fh-set-input:disabled { opacity: 0.5; cursor: default; }
-
-/* ---- 下拉选择（与输入框同高同圆角，保留原生箭头） ---- */
-.fh-set-select {
-  width: 190px;
-  max-width: 100%;
-  height: 32px;
-  padding: 0 8px;
-  border-radius: 10px;
-  border: 1px solid color-mix(in srgb, var(--dsw-alias-label-primary) 16%, transparent);
-  background: var(--dsw-alias-bg-layer-1);
-  color: var(--dsw-alias-label-primary);
-  font: inherit;
-  font-size: 13px;
-  line-height: 18px;
-  cursor: pointer;
-}
-.fh-set-select:hover:not(:disabled) {
-  border-color: color-mix(in srgb, var(--dsw-alias-label-primary) 26%, transparent);
-}
-.fh-set-select:focus-visible {
-  border-color: color-mix(in srgb, var(--fh-set-accent) 60%, transparent);
-  outline: none;
 }
 
 /* ---- 滑杆 ---- */

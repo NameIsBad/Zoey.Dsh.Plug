@@ -43,8 +43,7 @@ __export(main_exports, {
   createCompactRunner: () => createCompactRunner,
   createTaskNotifyEngine: () => createTaskNotifyEngine,
   inject: () => inject,
-  recentAcrossProjects: () => recentAcrossProjects,
-  seedRetryGuardPrefs: () => seedRetryGuardPrefs
+  recentAcrossProjects: () => recentAcrossProjects
 });
 module.exports = __toCommonJS(main_exports);
 
@@ -4082,25 +4081,6 @@ function SettingsSwitch(props) {
     /* @__PURE__ */ h("span", { className: "fh-set-switch-thumb", "aria-hidden": true })
   );
 }
-function SettingsInput(props) {
-  return /* @__PURE__ */ h(
-    "input",
-    {
-      type: "text",
-      className: "fh-set-input",
-      "aria-label": props.label,
-      placeholder: props.placeholder,
-      maxLength: props.maxLength,
-      disabled: props.disabled === true,
-      spellCheck: false,
-      autoComplete: "off",
-      value: props.value,
-      onChange: (event) => {
-        props.onChange(event.currentTarget.value);
-      }
-    }
-  );
-}
 function clampInt(value, min, max) {
   if (!Number.isFinite(value)) return min;
   return Math.min(max, Math.max(min, Math.round(value)));
@@ -4201,20 +4181,6 @@ function SettingsSlider(props) {
     }
   ), /* @__PURE__ */ h("span", { className: "fh-set-range-value" }, props.value, props.suffix ?? ""));
 }
-function SettingsSelect(props) {
-  return /* @__PURE__ */ h(
-    "select",
-    {
-      className: "fh-set-select",
-      "aria-label": props.label,
-      value: props.value,
-      onChange: (event) => {
-        props.onChange(event.currentTarget.value);
-      }
-    },
-    props.options.map((option) => h("option", { key: option.value, value: option.value }, option.label))
-  );
-}
 function SettingsPresets(props) {
   return /* @__PURE__ */ h("div", { className: "fh-set-presets", role: "group", "aria-label": props.label }, props.options.map((option) => /* @__PURE__ */ h(
     "button",
@@ -4274,9 +4240,6 @@ function SettingsCompressIcon(props) {
 }
 function SettingsBellIcon(props) {
   return /* @__PURE__ */ h(Glyph, { ...props }, /* @__PURE__ */ h("path", { d: "M6.4 10.2a5.6 5.6 0 0 1 11.2 0c0 3.4 1.2 4.8 1.8 5.5.4.4.1 1.1-.4 1.1H5c-.5 0-.8-.7-.4-1.1.6-.7 1.8-2.1 1.8-5.5Z" }), /* @__PURE__ */ h("path", { d: "M10.2 20.1a2 2 0 0 0 3.6 0" }), /* @__PURE__ */ h("path", { d: "M12 3.2v1", opacity: 0.55 }));
-}
-function SettingsLoopIcon(props) {
-  return /* @__PURE__ */ h(Glyph, { ...props }, /* @__PURE__ */ h("path", { d: "M19.6 9.4A7.8 7.8 0 0 0 5.4 8" }), /* @__PURE__ */ h("path", { d: "M19.6 4.4v5h-5" }), /* @__PURE__ */ h("path", { d: "M4.4 14.6A7.8 7.8 0 0 0 18.6 16" }), /* @__PURE__ */ h("path", { d: "M4.4 19.6v-5h5" }));
 }
 function SettingsResizeIcon(props) {
   return /* @__PURE__ */ h(Glyph, { ...props }, /* @__PURE__ */ h("path", { d: "M12 3.2v5.2M9.4 5.8 12 3.2l2.6 2.6" }), /* @__PURE__ */ h("path", { d: "M4.6 12h14.8" }), /* @__PURE__ */ h("path", { d: "M12 20.8v-5.2M9.4 18.2 12 20.8l2.6-2.6" }));
@@ -6311,8 +6274,7 @@ function createTaskNotifyEngine(ctx, t) {
     pending = new Map([...nextPending].map(([sessionId, value]) => [sessionId, value.key]));
   };
   const remote = ctx.get?.("remote");
-  const uiSession = ctx.get?.("uiSession");
-  const statusSource = uiSession?.sessionStatus;
+  const statusSource = ctx.get?.("uiSession.sessionStatus");
   if (statusSource !== void 0 && statusSource !== null && typeof statusSource.getSnapshot === "function" && typeof statusSource.subscribe === "function") {
     try {
       applyStatus(statusSource.getSnapshot());
@@ -6795,789 +6757,6 @@ var taskNotifySettings = {
   tone: "red"
 };
 
-// client/src/features/retry-guard/index.ts
-var RETRY_GUARD_ID = "retry-guard";
-var RETRY_GUARD_NS = "feature-hub.retry-guard";
-
-// client/src/features/retry-guard/locale.ts
-var zh7 = {
-  "settings.title": "\u5931\u8D25\u91CD\u8BD5",
-  "settings.description": "\u6A21\u578B\u8BF7\u6C42\u5931\u8D25\u65F6\uFF0C\u6309\u5931\u8D25\u7801\u4E0E\u9519\u8BEF\u6587\u6848\u5339\u914D\u89C4\u5219\uFF0C\u5148\u7B49\u4E00\u4F1A\u513F\u518D\u91CD\u8DD1\u540C\u4E00\u6B65\u2014\u2014\u7528\u6765\u625B\u4F4F\u7F51\u5173\u5E76\u53D1\u9650\u6D41\u8FD9\u7C7B\u7B49\u4E00\u7B49\u5C31\u597D\u7684\u9519\u8BEF\u3002\u7B49\u5F85\u53D1\u751F\u5728\u540C\u4E00\u8F6E\u5185\uFF0C\u5931\u8D25\u4E0E\u7B49\u5F85\u90FD\u4E0D\u4F1A\u8FDB\u5165\u4F1A\u8BDD\u5185\u5BB9\u3002",
-  "guard.enabled": "\u542F\u7528\u5931\u8D25\u91CD\u8BD5",
-  "guard.enabledHint": "\u603B\u5F00\u5173\uFF1B\u5173\u95ED\u540E\u4E0D\u518D\u62E6\u622A\u4EFB\u4F55\u5931\u8D25\uFF0C\u6062\u590D DSH \u539F\u672C\u7684\u300C\u672C\u8F6E\u5931\u8D25\u300D\u884C\u4E3A\u3002",
-  "note.wait": "\u89C4\u5219\u53EA\u5728 Host \u4FA7\u751F\u6548\uFF1A\u547D\u4E2D\u540E\u5148\u7B49\u5F85\uFF0C\u518D\u5728\u540C\u4E00\u8F6E\u5185\u91CD\u8DD1\u8FD9\u4E00\u6B65\u3002",
-  "group.rules": "\u91CD\u8BD5\u89C4\u5219",
-  "rules.empty": "\u8FD8\u6CA1\u6709\u89C4\u5219\uFF0C\u5F53\u524D\u4E0D\u4F1A\u91CD\u8BD5\u4EFB\u4F55\u5931\u8D25\u3002",
-  "rule.title": "\u89C4\u5219 {n}",
-  "rule.enabled": "\u542F\u7528\u8FD9\u6761\u89C4\u5219",
-  "rule.code": "\u5931\u8D25\u7801",
-  "rule.codeHint": "\u7CBE\u786E\u5339\u914D\u5931\u8D25\u7801\uFF1B\u4E0B\u62C9\u91CC\u662F\u5E38\u7528\u7801\uFF0C\u9009\u300C\u81EA\u5B9A\u4E49\u300D\u53EF\u4EE5\u624B\u8F93\uFF0C\u7559\u7A7A\u8868\u793A\u4EFB\u610F\u7801\u3002",
-  "rule.match": "\u9519\u8BEF\u6587\u6848\u5305\u542B",
-  "rule.matchHint": "\u4E0D\u533A\u5206\u5927\u5C0F\u5199\u7684\u5305\u542B\u5339\u914D\uFF1B\u4E0B\u62C9\u91CC\u662F\u5E38\u7528\u6587\u6848\uFF0C\u9009\u300C\u81EA\u5B9A\u4E49\u300D\u53EF\u4EE5\u624B\u8F93\uFF0C\u7559\u7A7A\u8868\u793A\u4EFB\u610F\u6587\u6848\u3002",
-  "preset.any": "\u4EFB\u610F",
-  "preset.custom": "\u81EA\u5B9A\u4E49\u2026",
-  "preset.backShort": "\u5E38\u7528",
-  "preset.back": "\u5207\u56DE\u5E38\u7528\u503C\u4E0B\u62C9",
-  "rule.maxRetries": "\u6700\u591A\u91CD\u8BD5\u6B21\u6570",
-  "rule.maxRetriesHint": "\u540C\u4E00\u6B65\u9AA4\u8FDE\u7EED\u5931\u8D25\u65F6\u7684\u91CD\u8BD5\u4E0A\u9650\uFF1B0 \u8868\u793A\u4E0D\u91CD\u8BD5\u3002",
-  "rule.initialDelay": "\u9996\u6B21\u7B49\u5F85",
-  "rule.initialDelayHint": "\u7B2C\u4E00\u6B21\u91CD\u8BD5\u524D\u7B49\u5F85\u7684\u79D2\u6570\uFF1B\u4E4B\u540E\u6BCF\u6B21\u7FFB\u500D\uFF0C\u76F4\u5230\u300C\u6700\u957F\u7B49\u5F85\u300D\u3002",
-  "rule.maxDelay": "\u6700\u957F\u7B49\u5F85",
-  "rule.maxDelayHint": "\u5355\u6B21\u7B49\u5F85\u7684\u5C01\u9876\u79D2\u6570\uFF1B\u5E26\u6296\u52A8\uFF0C\u591A\u4E2A\u4F1A\u8BDD\u4E0D\u4F1A\u540C\u65F6\u649E\u56DE\u53BB\u3002",
-  "rule.add": "\u6DFB\u52A0\u89C4\u5219",
-  "rule.remove": "\u5220\u9664",
-  "rule.anyCode": "\u4EFB\u610F\u5931\u8D25\u7801",
-  "unit.seconds": "\u79D2",
-  "group.try": "\u8BD5\u7B97",
-  "try.code": "\u5931\u8D25\u7801",
-  "try.codeHint": "\u586B\u4E00\u6B21\u7EBF\u4E0A\u5931\u8D25\u7684\u7801\uFF0C\u770B\u5B83\u4F1A\u547D\u4E2D\u54EA\u6761\u89C4\u5219\u3002",
-  "try.message": "\u9519\u8BEF\u6587\u6848",
-  "try.messageHint": "\u7C98\u8D34\u5931\u8D25\u539F\u6587\uFF0C\u4F8B\u5982 Concurrency limit exceeded for user, please retry later\u3002",
-  "try.runAction": "\u8BD5\u7B97\u5339\u914D",
-  "try.idle": "\u8FD8\u6CA1\u6709\u8BD5\u7B97\u3002",
-  "try.matched": "\u547D\u4E2D\u89C4\u5219\u300C{id}\u300D\uFF0C\u9996\u6B21\u7B49\u5F85\u7EA6 {delay} \u79D2\u3002",
-  "try.none": "\u6CA1\u6709\u89C4\u5219\u547D\u4E2D\u8FD9\u6B21\u5931\u8D25\u3002",
-  "try.failed": "\u8BD5\u7B97\u5931\u8D25\uFF1AHost \u672A\u5C31\u7EEA\u6216\u63D2\u4EF6\u672A\u91CD\u8F7D\u3002",
-  "group.recent": "\u6700\u8FD1\u89E6\u53D1",
-  "recent.title": "\u771F\u5B9E\u53D1\u751F\u7684\u91CD\u8BD5",
-  "recent.hint": "\u53EA\u8BB0\u6700\u8FD1 50 \u6761\uFF0C\u5B58\u5728 Host \u5185\u5B58\u91CC\uFF1B\u91CD\u8F7D\u63D2\u4EF6\u540E\u6E05\u7A7A\u3002",
-  "recent.refresh": "\u5237\u65B0",
-  "recent.clear": "\u6E05\u7A7A",
-  "recent.empty": "\u8FD8\u6CA1\u6709\u89E6\u53D1\u8BB0\u5F55\u3002",
-  "recent.failed": "\u8BFB\u53D6\u5931\u8D25\uFF1AHost \u672A\u5C31\u7EEA\u6216\u63D2\u4EF6\u672A\u91CD\u8F7D\u3002",
-  "recent.row": "\u7B2C {attempt}/{max} \u6B21 \xB7 \u7B49\u5F85 {delay} \u79D2",
-  "status.loading": "\u6B63\u5728\u8BFB\u53D6\u914D\u7F6E\u2026",
-  "status.loadFailed": "\u8BFB\u53D6\u914D\u7F6E\u5931\u8D25\uFF1AHost \u672A\u5C31\u7EEA\u6216\u63D2\u4EF6\u672A\u91CD\u8F7D\u3002",
-  "status.saving": "\u4FDD\u5B58\u4E2D\u2026",
-  "status.saved": "\u5DF2\u4FDD\u5B58",
-  "status.saveFailed": "\u4FDD\u5B58\u5931\u8D25\uFF1AHost \u672A\u5C31\u7EEA\uFF0C\u6539\u52A8\u53EA\u5B58\u5728\u672C\u9875\u9762\u3002"
-};
-var en7 = {
-  "settings.title": "Request retry",
-  "settings.description": "When a model request fails, match it against rules on the failure code and message, wait, then re-run the same step \u2014 built for gateway concurrency limits that clear on their own. The wait happens inside one turn; failures and waits never reach session content.",
-  "guard.enabled": "Enable request retry",
-  "guard.enabledHint": "Master switch; when off, nothing is intercepted and a turn fails as before.",
-  "note.wait": "Rules run in the Host: a match waits first, then re-runs the step inside the same turn.",
-  "group.rules": "Retry rules",
-  "rules.empty": "No rules yet; nothing will be retried.",
-  "rule.title": "Rule {n}",
-  "rule.enabled": "Enable this rule",
-  "rule.code": "Failure code",
-  "rule.codeHint": "Exact match on the failure code; the dropdown lists common codes, \u201CCustom\u201D types your own, empty means any code.",
-  "rule.match": "Message contains",
-  "rule.matchHint": "Case-insensitive substring match; the dropdown lists common snippets, \u201CCustom\u201D types your own, empty means any message.",
-  "preset.any": "Any",
-  "preset.custom": "Custom\u2026",
-  "preset.backShort": "Presets",
-  "preset.back": "Back to the preset dropdown",
-  "rule.maxRetries": "Maximum retries",
-  "rule.maxRetriesHint": "Retry ceiling for one step; 0 disables retrying.",
-  "rule.initialDelay": "First wait",
-  "rule.initialDelayHint": "Seconds before the first retry; the wait doubles each time up to \u201Clongest wait\u201D.",
-  "rule.maxDelay": "Longest wait",
-  "rule.maxDelayHint": "Upper bound for one wait, with jitter so sessions do not collide again.",
-  "rule.add": "Add rule",
-  "rule.remove": "Remove",
-  "rule.anyCode": "Any failure code",
-  "unit.seconds": "s",
-  "group.try": "Trial run",
-  "try.code": "Failure code",
-  "try.codeHint": "Paste a code from a real failure to see which rule matches.",
-  "try.message": "Error message",
-  "try.messageHint": "Paste the failure text, e.g. Concurrency limit exceeded for user, please retry later.",
-  "try.runAction": "Test match",
-  "try.idle": "No trial run yet.",
-  "try.matched": "Rule \u201C{id}\u201D matches; first wait is about {delay}s.",
-  "try.none": "No rule matches this failure.",
-  "try.failed": "Trial failed: the Host is not ready or the plugin was not reloaded.",
-  "group.recent": "Recent retries",
-  "recent.title": "Retries that actually ran",
-  "recent.hint": "The last 50, kept in Host memory and cleared when the plugin reloads.",
-  "recent.refresh": "Refresh",
-  "recent.clear": "Clear",
-  "recent.empty": "No retries yet.",
-  "recent.failed": "Read failed: the Host is not ready or the plugin was not reloaded.",
-  "recent.row": "Try {attempt}/{max} \xB7 waited {delay}s",
-  "status.loading": "Loading configuration\u2026",
-  "status.loadFailed": "Could not load: the Host is not ready or the plugin was not reloaded.",
-  "status.saving": "Saving\u2026",
-  "status.saved": "Saved",
-  "status.saveFailed": "Save failed: the Host is not ready, changes live only on this page."
-};
-
-// client/src/features/retry-guard/prefs.ts
-var RETRY_LIMITS = {
-  /** 重试次数上限。 */
-  maxRetries: 20,
-  /** 首次等待（秒）的范围。 */
-  initialDelaySec: { min: 1, max: 600 },
-  /** 单次等待封顶（秒）的范围。 */
-  maxDelaySec: { min: 1, max: 600 }
-};
-function newRetryRule() {
-  return {
-    id: `rule-${Date.now().toString(36)}`,
-    enabled: true,
-    code: "PI_AI_ERROR",
-    match: "",
-    maxRetries: 5,
-    initialDelayMs: 5e3,
-    maxDelayMs: 12e4,
-    jitterRatio: 0.2
-  };
-}
-function routeUrl2(path) {
-  const base = typeof document === "undefined" ? "http://dsh.internal/" : document.baseURI;
-  return new URL(`feature-hub/retry/${path}`, base).href;
-}
-async function loadRetryPrefs() {
-  try {
-    const response = await fetch(routeUrl2("prefs"), {
-      method: "GET",
-      headers: { accept: "application/json" }
-    });
-    if (!response.ok) return null;
-    const payload = await response.json();
-    if (payload.ok !== true || payload.prefs === void 0) return null;
-    return { stored: payload.stored === true, prefs: payload.prefs };
-  } catch (_error) {
-    return null;
-  }
-}
-async function saveRetryPrefs(prefs) {
-  try {
-    const response = await fetch(routeUrl2("prefs"), {
-      method: "POST",
-      headers: { "content-type": "application/json", accept: "application/json" },
-      body: JSON.stringify(prefs)
-    });
-    if (!response.ok) return null;
-    const payload = await response.json();
-    if (payload.ok !== true || payload.prefs === void 0) return null;
-    return payload.prefs;
-  } catch (_error) {
-    return null;
-  }
-}
-async function loadRetryEvents() {
-  try {
-    const response = await fetch(routeUrl2("events"), {
-      method: "GET",
-      headers: { accept: "application/json" }
-    });
-    if (!response.ok) return null;
-    const payload = await response.json();
-    if (payload.ok !== true || payload.events === void 0) return null;
-    return payload.events;
-  } catch (_error) {
-    return null;
-  }
-}
-async function clearRetryEvents() {
-  try {
-    const response = await fetch(routeUrl2("events"), {
-      method: "POST",
-      headers: { accept: "application/json" }
-    });
-    if (!response.ok) return false;
-    const payload = await response.json();
-    return payload.ok === true;
-  } catch (_error) {
-    return false;
-  }
-}
-async function simulateRetry(code, message) {
-  try {
-    const response = await fetch(routeUrl2("simulate"), {
-      method: "POST",
-      headers: { "content-type": "application/json", accept: "application/json" },
-      body: JSON.stringify({ code, message })
-    });
-    if (!response.ok) return null;
-    const payload = await response.json();
-    if (payload.ok !== true) return null;
-    return { matched: payload.matched ?? null };
-  } catch (_error) {
-    return null;
-  }
-}
-
-// client/src/features/retry-guard/styles.ts
-var styles6 = `
-/* ---- \u9876\u90E8\u8BF4\u660E\u4E0E\u7A7A\u6001 ---- */
-.fh-rg-note {
-  margin: 2px 2px 0;
-  color: var(--dsw-alias-label-secondary);
-  font-size: 12px;
-  line-height: 18px;
-}
-.fh-rg-empty {
-  margin: 4px 2px 6px;
-  color: var(--dsw-alias-label-secondary);
-  font-size: 12px;
-  line-height: 18px;
-}
-
-/* ---- \u64CD\u4F5C\u6309\u94AE\u7EC4\uFF08\u6DFB\u52A0\u89C4\u5219 / \u5237\u65B0 / \u6E05\u7A7A\uFF09 ---- */
-.fh-rg-actions { display: inline-flex; align-items: center; gap: 8px; }
-
-/* ---- \u8F93\u5165\u6846 + \u65C1\u8FB9\u7684\u5C0F\u6309\u94AE\uFF08\u300C\u81EA\u5B9A\u4E49\u300D\u65F6\u5207\u56DE\u4E0B\u62C9\uFF09 ---- */
-.fh-rg-inline {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  max-width: 100%;
-}
-
-/* ---- \u4E00\u6761\u89C4\u5219\uFF1A\u81EA\u5E26\u63CF\u8FB9\u7684\u5C0F\u6846\uFF0C\u505C\u7528\u65F6\u5706\u70B9\u53D8\u7070 ---- */
-.fh-rg-rule {
-  margin: 8px 0 2px;
-  padding: 4px 10px 2px;
-  border-radius: 14px;
-  border: 1px solid var(--dsw-alias-border-l2);
-  background: color-mix(in srgb, var(--dsw-alias-label-primary) 3%, transparent);
-}
-.fh-rg-rule-head {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 2px 0 4px;
-}
-.fh-rg-rule-title {
-  flex: none;
-  color: var(--dsw-alias-label-primary);
-  font-size: 12px;
-  font-weight: 600;
-  line-height: 18px;
-}
-.fh-rg-rule-title::before {
-  content: '';
-  display: inline-block;
-  width: 6px;
-  height: 6px;
-  margin-right: 6px;
-  border-radius: 50%;
-  background: var(--fh-tone-violet);
-  vertical-align: middle;
-}
-.fh-rg-rule[data-on='false'] .fh-rg-rule-title::before {
-  background: var(--dsw-alias-label-secondary);
-  opacity: 0.55;
-}
-.fh-rg-rule-code {
-  flex: 1 1 auto;
-  min-width: 0;
-  margin-right: auto;
-  color: var(--dsw-alias-label-secondary);
-  font-size: 11px;
-  line-height: 18px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-/* ---- \u6700\u8FD1\u89E6\u53D1\u5217\u8868 ---- */
-.fh-rg-events {
-  list-style: none;
-  margin: 4px 0 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-.fh-rg-event {
-  display: grid;
-  grid-template-columns: 62px 132px minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 8px;
-  padding: 4px 8px;
-  border-radius: 8px;
-  background: color-mix(in srgb, var(--dsw-alias-label-primary) 4%, transparent);
-  font-size: 12px;
-  line-height: 18px;
-}
-.fh-rg-event-time {
-  color: var(--dsw-alias-label-secondary);
-  font-variant-numeric: tabular-nums;
-}
-.fh-rg-event-code {
-  color: var(--dsw-alias-label-primary);
-  font-weight: 600;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.fh-rg-event-message {
-  color: var(--dsw-alias-label-secondary);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.fh-rg-event-meta {
-  color: var(--dsw-alias-label-secondary);
-  white-space: nowrap;
-}
-
-/* ---- \u4FDD\u5B58\u72B6\u6001\u884C ---- */
-.fh-rg-status {
-  margin: 8px 2px 0;
-  min-height: 18px;
-  color: var(--dsw-alias-label-secondary);
-  font-size: 11px;
-  line-height: 18px;
-}
-
-/* ---- \u7A84\u5C4F\uFF1A\u8BB0\u5F55\u6362\u6210\u5355\u5217\uFF0C\u907F\u514D\u56DB\u5217\u6324\u6210\u4E00\u6761\u7F1D ---- */
-@media (max-width: 560px) {
-  .fh-rg-event { grid-template-columns: minmax(0, 1fr); }
-}
-`;
-
-// client/src/features/retry-guard/settings.ts
-var { useEffect: useEffect8, useRef: useRef4, useState: useState11 } = React;
-var SAVE_DEBOUNCE_MS = 400;
-var verificationSeed = null;
-function seedRetryGuardPrefs(prefs) {
-  verificationSeed = prefs;
-}
-var CODE_PRESETS = [
-  "PI_AI_ERROR",
-  "RATE_LIMIT",
-  "SERVER",
-  "TIMEOUT",
-  "TRANSPORT",
-  "EMPTY_RESPONSE"
-];
-var MATCH_PRESETS = [
-  "concurrency limit",
-  "rate limit",
-  "overloaded",
-  "temporarily unavailable"
-];
-var CUSTOM_CHOICE = "\0custom";
-function secondsOf(delayMs) {
-  return Math.max(1, Math.round(delayMs / 1e3));
-}
-function clockOf(time) {
-  return new Date(time).toTimeString().slice(0, 8);
-}
-function RetryGuardSettings(props) {
-  const { t } = props;
-  const [prefs, setPrefs] = useState11(verificationSeed);
-  const [loadFailed, setLoadFailed] = useState11(false);
-  const [saveState, setSaveState] = useState11("idle");
-  const [events, setEvents] = useState11([]);
-  const [eventsFailed, setEventsFailed] = useState11(false);
-  const [tryCode, setTryCode] = useState11("PI_AI_ERROR");
-  const [tryMessage, setTryMessage] = useState11("");
-  const [simulation, setSimulation] = useState11(null);
-  const [customFields, setCustomFields] = useState11({});
-  const saveTimer = useRef4(null);
-  const pendingPrefs = useRef4(null);
-  const saveChain = useRef4(Promise.resolve());
-  useEffect8(() => {
-    let cancelled = false;
-    void (async () => {
-      const loaded = await loadRetryPrefs();
-      if (cancelled) return;
-      if (loaded === null) {
-        setLoadFailed(true);
-        return;
-      }
-      setPrefs(loaded.prefs);
-      const records = await loadRetryEvents();
-      if (cancelled) return;
-      if (records === null) {
-        setEventsFailed(true);
-        return;
-      }
-      setEvents(records);
-    })();
-    return () => {
-      cancelled = true;
-      if (saveTimer.current === null) return;
-      clearTimeout(saveTimer.current);
-      saveTimer.current = null;
-      const pending = pendingPrefs.current;
-      if (pending !== null) void saveRetryPrefs(pending);
-    };
-  }, []);
-  const commit = (next) => {
-    setPrefs(next);
-    pendingPrefs.current = next;
-    setSaveState("saving");
-    if (saveTimer.current !== null) clearTimeout(saveTimer.current);
-    saveTimer.current = setTimeout(() => {
-      saveTimer.current = null;
-      pendingPrefs.current = null;
-      saveChain.current = saveChain.current.then(async () => {
-        const saved = await saveRetryPrefs(next);
-        setSaveState(saved === null ? "failed" : "saved");
-      });
-    }, SAVE_DEBOUNCE_MS);
-  };
-  const updateRule = (id, patch) => {
-    if (prefs === null) return;
-    commit({ ...prefs, rules: prefs.rules.map((rule) => rule.id === id ? { ...rule, ...patch } : rule) });
-  };
-  const removeRule = (id) => {
-    if (prefs === null) return;
-    commit({ ...prefs, rules: prefs.rules.filter((rule) => rule.id !== id) });
-  };
-  const isCustomField = (rule, field) => {
-    const explicit = customFields[`${rule.id}:${field}`];
-    if (explicit !== void 0) return explicit;
-    const value = field === "code" ? rule.code : rule.match;
-    if (value === "") return false;
-    return !(field === "code" ? CODE_PRESETS : MATCH_PRESETS).includes(value);
-  };
-  const markCustom = (rule, field, custom) => {
-    setCustomFields((current) => ({ ...current, [`${rule.id}:${field}`]: custom }));
-  };
-  const backToPresets = (rule, field) => {
-    markCustom(rule, field, false);
-    if (field === "code") {
-      if (rule.code !== "" && !CODE_PRESETS.includes(rule.code)) {
-        updateRule(rule.id, { code: CODE_PRESETS[0] ?? "" });
-      }
-      return;
-    }
-    if (rule.match !== "" && !MATCH_PRESETS.includes(rule.match)) {
-      updateRule(rule.id, { match: "" });
-    }
-  };
-  const addRule = () => {
-    if (prefs === null) return;
-    commit({ ...prefs, rules: [...prefs.rules, newRetryRule()] });
-  };
-  const refreshEvents = () => {
-    void (async () => {
-      const records = await loadRetryEvents();
-      if (records === null) {
-        setEventsFailed(true);
-        return;
-      }
-      setEventsFailed(false);
-      setEvents(records);
-    })();
-  };
-  const clearEvents = () => {
-    void (async () => {
-      const cleared = await clearRetryEvents();
-      if (!cleared) {
-        setEventsFailed(true);
-        return;
-      }
-      setEventsFailed(false);
-      setEvents([]);
-    })();
-  };
-  const runSimulation = () => {
-    void (async () => {
-      const result = await simulateRetry(tryCode, tryMessage);
-      if (result === null) {
-        setSimulation({ kind: "failed" });
-        return;
-      }
-      setSimulation(result.matched === null ? { kind: "none" } : { kind: "matched", value: result.matched });
-    })();
-  };
-  const simulationText = () => {
-    if (simulation === null) return t("try.idle");
-    if (simulation.kind === "failed") return t("try.failed");
-    if (simulation.kind === "none") return t("try.none");
-    return t("try.matched", {
-      id: simulation.value.ruleId,
-      delay: String(secondsOf(simulation.value.delayMs))
-    });
-  };
-  const saveText = () => {
-    if (saveState === "saving") return t("status.saving");
-    if (saveState === "saved") return t("status.saved");
-    if (saveState === "failed") return t("status.saveFailed");
-    return "";
-  };
-  if (prefs === null) {
-    return h(SettingsRow, {
-      label: t("status.loading"),
-      hint: loadFailed ? t("status.loadFailed") : t("note.wait")
-    });
-  }
-  return h(
-    React.Fragment,
-    null,
-    h(
-      SettingsRow,
-      { hero: true, label: t("guard.enabled"), hint: t("guard.enabledHint") },
-      h(SettingsSwitch, {
-        label: t("guard.enabled"),
-        checked: prefs.enabled,
-        onChange: (value) => {
-          commit({ ...prefs, enabled: value });
-        }
-      })
-    ),
-    h("p", { className: "fh-rg-note" }, t("note.wait")),
-    h(
-      SettingsGroup,
-      { title: t("group.rules") },
-      prefs.rules.length === 0 ? h("p", { className: "fh-rg-empty" }, t("rules.empty")) : null,
-      prefs.rules.map(
-        (rule, index) => h(
-          "div",
-          {
-            key: rule.id,
-            className: "fh-rg-rule",
-            "data-on": rule.enabled ? "true" : "false"
-          },
-          h(
-            "div",
-            { className: "fh-rg-rule-head" },
-            h("span", { className: "fh-rg-rule-title" }, t("rule.title", { n: String(index + 1) })),
-            h("span", { className: "fh-rg-rule-code" }, rule.code === "" ? t("rule.anyCode") : rule.code),
-            h(SettingsSwitch, {
-              label: t("rule.enabled"),
-              checked: rule.enabled,
-              onChange: (value) => {
-                updateRule(rule.id, { enabled: value });
-              }
-            }),
-            h(
-              SettingsButton,
-              {
-                variant: "danger",
-                title: t("rule.remove"),
-                onClick: () => {
-                  removeRule(rule.id);
-                }
-              },
-              t("rule.remove")
-            )
-          ),
-          h(
-            SettingsRow,
-            { label: t("rule.code"), hint: t("rule.codeHint") },
-            isCustomField(rule, "code") ? h(
-              "div",
-              { className: "fh-rg-inline" },
-              h(SettingsInput, {
-                label: t("rule.code"),
-                value: rule.code,
-                placeholder: "PI_AI_ERROR",
-                maxLength: 40,
-                onChange: (value) => {
-                  updateRule(rule.id, { code: value.toUpperCase() });
-                }
-              }),
-              h(
-                SettingsButton,
-                {
-                  title: t("preset.back"),
-                  onClick: () => {
-                    backToPresets(rule, "code");
-                  }
-                },
-                t("preset.backShort")
-              )
-            ) : h(SettingsSelect, {
-              label: t("rule.code"),
-              value: rule.code,
-              options: [
-                { value: "", label: t("preset.any") },
-                ...CODE_PRESETS.map((code) => ({ value: code, label: code })),
-                { value: CUSTOM_CHOICE, label: t("preset.custom") }
-              ],
-              onChange: (value) => {
-                if (value === CUSTOM_CHOICE) {
-                  markCustom(rule, "code", true);
-                  return;
-                }
-                updateRule(rule.id, { code: value });
-              }
-            })
-          ),
-          h(
-            SettingsRow,
-            { label: t("rule.match"), hint: t("rule.matchHint") },
-            isCustomField(rule, "match") ? h(
-              "div",
-              { className: "fh-rg-inline" },
-              h(SettingsInput, {
-                label: t("rule.match"),
-                value: rule.match,
-                placeholder: "concurrency limit",
-                maxLength: 200,
-                onChange: (value) => {
-                  updateRule(rule.id, { match: value });
-                }
-              }),
-              h(
-                SettingsButton,
-                {
-                  title: t("preset.back"),
-                  onClick: () => {
-                    backToPresets(rule, "match");
-                  }
-                },
-                t("preset.backShort")
-              )
-            ) : h(SettingsSelect, {
-              label: t("rule.match"),
-              value: rule.match,
-              options: [
-                { value: "", label: t("preset.any") },
-                ...MATCH_PRESETS.map((match) => ({ value: match, label: match })),
-                { value: CUSTOM_CHOICE, label: t("preset.custom") }
-              ],
-              onChange: (value) => {
-                if (value === CUSTOM_CHOICE) {
-                  markCustom(rule, "match", true);
-                  return;
-                }
-                updateRule(rule.id, { match: value });
-              }
-            })
-          ),
-          h(
-            SettingsRow,
-            { label: t("rule.maxRetries"), hint: t("rule.maxRetriesHint") },
-            h(SettingsStepper, {
-              label: t("rule.maxRetries"),
-              value: rule.maxRetries,
-              min: 0,
-              max: RETRY_LIMITS.maxRetries,
-              onChange: (value) => {
-                updateRule(rule.id, { maxRetries: value });
-              }
-            })
-          ),
-          h(
-            SettingsRow,
-            { label: t("rule.initialDelay"), hint: t("rule.initialDelayHint") },
-            h(SettingsStepper, {
-              label: t("rule.initialDelay"),
-              value: secondsOf(rule.initialDelayMs),
-              min: RETRY_LIMITS.initialDelaySec.min,
-              max: RETRY_LIMITS.initialDelaySec.max,
-              step: 1,
-              unit: t("unit.seconds"),
-              onChange: (value) => {
-                updateRule(rule.id, {
-                  initialDelayMs: value * 1e3,
-                  maxDelayMs: Math.max(rule.maxDelayMs, value * 1e3)
-                });
-              }
-            })
-          ),
-          h(
-            SettingsRow,
-            { label: t("rule.maxDelay"), hint: t("rule.maxDelayHint") },
-            h(SettingsStepper, {
-              label: t("rule.maxDelay"),
-              value: secondsOf(rule.maxDelayMs),
-              min: RETRY_LIMITS.maxDelaySec.min,
-              max: RETRY_LIMITS.maxDelaySec.max,
-              step: 10,
-              unit: t("unit.seconds"),
-              onChange: (value) => {
-                updateRule(rule.id, { maxDelayMs: Math.max(value * 1e3, rule.initialDelayMs) });
-              }
-            })
-          )
-        )
-      ),
-      h(
-        "div",
-        { className: "fh-rg-actions" },
-        h(SettingsButton, { variant: "soft", onClick: addRule }, t("rule.add"))
-      )
-    ),
-    h(
-      SettingsGroup,
-      { title: t("group.try") },
-      h(
-        SettingsRow,
-        { label: t("try.code"), hint: t("try.codeHint") },
-        h(SettingsInput, {
-          label: t("try.code"),
-          value: tryCode,
-          placeholder: "PI_AI_ERROR",
-          maxLength: 40,
-          onChange: (value) => {
-            setTryCode(value.toUpperCase());
-            setSimulation(null);
-          }
-        })
-      ),
-      h(
-        SettingsRow,
-        { label: t("try.message"), hint: t("try.messageHint") },
-        h(SettingsInput, {
-          label: t("try.message"),
-          value: tryMessage,
-          placeholder: "Concurrency limit exceeded for user",
-          maxLength: 200,
-          onChange: (value) => {
-            setTryMessage(value);
-            setSimulation(null);
-          }
-        })
-      ),
-      h(
-        SettingsRow,
-        { label: t("try.runAction"), hint: simulationText() },
-        h(SettingsButton, { variant: "soft", onClick: runSimulation }, t("try.runAction"))
-      )
-    ),
-    h(
-      SettingsGroup,
-      { title: t("group.recent") },
-      h(
-        SettingsRow,
-        { label: t("recent.title"), hint: t("recent.hint") },
-        h(
-          "div",
-          { className: "fh-rg-actions" },
-          h(SettingsButton, { onClick: refreshEvents }, t("recent.refresh")),
-          h(SettingsButton, { onClick: clearEvents }, t("recent.clear"))
-        )
-      ),
-      eventsFailed ? h("p", { className: "fh-rg-empty" }, t("recent.failed")) : events.length === 0 ? h("p", { className: "fh-rg-empty" }, t("recent.empty")) : h(
-        "ul",
-        { className: "fh-rg-events" },
-        events.map(
-          (event) => h(
-            "li",
-            { key: `${event.time}-${event.ruleId}-${event.attempt}`, className: "fh-rg-event" },
-            h("span", { className: "fh-rg-event-time" }, clockOf(event.time)),
-            h("span", { className: "fh-rg-event-code" }, event.code),
-            h("span", { className: "fh-rg-event-message" }, event.message),
-            h(
-              "span",
-              { className: "fh-rg-event-meta" },
-              t("recent.row", {
-                attempt: String(event.attempt),
-                max: String(event.maxRetries),
-                delay: String(secondsOf(event.delayMs))
-              })
-            )
-          )
-        )
-      )
-    ),
-    h("p", { className: "fh-rg-status" }, saveText())
-  );
-}
-var retryGuardSettings = {
-  id: RETRY_GUARD_ID,
-  order: 40,
-  locale: { ns: RETRY_GUARD_NS, dicts: { zh: zh7, en: en7 } },
-  styles: styles6,
-  component: RetryGuardSettings,
-  icon: SettingsLoopIcon,
-  tone: "violet"
-};
-
 // client/src/lib/dom.ts
 function installStyles(css) {
   const element = document.createElement("style");
@@ -7615,7 +6794,7 @@ body[data-ds-dark-theme] {
 `;
 
 // client/src/features/settings/styles.ts
-var styles7 = `
+var styles6 = `
 .fh-set {
   max-width: 720px;
   padding: 2px 0 10px;
@@ -7678,16 +6857,16 @@ var styles7 = `
 
 /* ---- \u6807\u7B7E\u9875\uFF1A\u4E00\u4E2A\u529F\u80FD\u4E00\u4E2A\u6807\u7B7E\uFF0C\u53EA\u6709\u5F53\u524D\u6807\u7B7E\u7684\u5361\u7247\u53EF\u89C1 ---- */
 /* \u6807\u7B7E\u6570\u4F1A\u968F\u529F\u80FD\u589E\u51CF\uFF08\u505C\u7528\u4E00\u4E2A\u529F\u80FD\u5C31\u5C11\u4E00\u4E2A\uFF09\uFF0C\u6240\u4EE5\u8FD9\u91CC\u4E0D\u5047\u8BBE"\u4E00\u5171\u51E0\u4E2A"\uFF1A
-   - \u5E38\u89C4\u5BBD\u5EA6\uFF08\u8BBE\u7F6E\u5217 \u2264 690px\uFF09\u4E00\u884C\u56FA\u5B9A\u4E09\u4E2A\uFF1A6 \u4E2A\u529F\u80FD\u6B63\u597D\u4E24\u884C\uFF0C5 \u4E2A\u5C31\u662F 3 + 2\uFF0C
-     \u4E24\u884C\u5404\u81EA\u5C45\u4E2D\uFF0C\u4E0D\u4F1A\u51FA\u73B0"\u6700\u540E\u4E00\u4E2A\u88AB\u62C9\u6210\u901A\u680F"\u7684\u574F\u6837\u5B50\uFF1B
-   - \u5217\u5BBD\u591F 690px \u4EE5\u4E0A\u65F6\u56DE\u5230\u81EA\u7136\u5BBD\u5EA6\u4E00\u884C\u6392\u5F00\uFF08.fh-set \u4E0A\u9650 720px\uFF0C6 \u4E2A\u6807\u7B7E
-     \u7EA6 684px\uFF0C\u653E\u5F97\u4E0B\uFF09\u3002
+   - \u5E38\u89C4\u5BBD\u5EA6\uFF08\u8BBE\u7F6E\u5217 \u2264 690px\uFF09\u4E00\u884C\u56FA\u5B9A\u4E09\u4E2A\uFF0C\u6362\u884C\u540E**\u6574\u884C\u9760\u5DE6**\uFF0C
+     \u4E0E\u9875\u5934\u3001\u5361\u7247\u540C\u4E00\u6761\u5DE6\u8FB9\u7EBF\uFF0C\u4E0D\u4F1A\u51FA\u73B0"\u6BCF\u884C\u5404\u81EA\u5C45\u4E2D"\u7684\u9519\u4F4D\u611F\uFF1B
+   - \u5217\u5BBD\u591F 690px \u4EE5\u4E0A\u65F6\u56DE\u5230\u81EA\u7136\u5BBD\u5EA6\u4E00\u884C\u6392\u5F00\uFF08.fh-set \u4E0A\u9650 720px\uFF0C4 \u4E2A\u6807\u7B7E
+     \u7EA6 456px\uFF0C\u653E\u5F97\u4E0B\uFF09\uFF0C\u540C\u6837\u4ECE\u5DE6\u8FB9\u7EBF\u5F00\u59CB\u3002
    \u4E4B\u524D\u7528\u7684 flex-grow: 1 \u624D\u662F\u622A\u56FE\u91CC\u90A3\u4E2A\u95EE\u9898\u7684\u6839\u56E0\uFF1A\u6362\u884C\u540E\u5269\u4E0B\u7684\u90A3\u4E2A\u6807\u7B7E
    \u5403\u5230\u6574\u884C\u7684\u5269\u4F59\u7A7A\u95F4\uFF0C\u957F\u6210\u4E00\u6761\u901A\u680F\u3002 */
 .fh-set-tabs {
   display: flex;
   flex-wrap: wrap;
-  justify-content: center;
+  justify-content: flex-start;
   gap: 6px;
   margin: 0 2px 12px;
 }
@@ -7975,53 +7154,6 @@ var styles7 = `
   line-height: 18px;
 }
 
-/* ---- \u6587\u672C\u8F93\u5165\u6846\uFF08\u4E0E\u6B65\u8FDB\u5668\u540C\u9AD8\u540C\u5706\u89D2\uFF09 ---- */
-.fh-set-input {
-  width: 232px;
-  max-width: 100%;
-  height: 32px;
-  padding: 0 10px;
-  border-radius: 10px;
-  border: 1px solid color-mix(in srgb, var(--dsw-alias-label-primary) 16%, transparent);
-  background: var(--dsw-alias-bg-layer-1);
-  color: var(--dsw-alias-label-primary);
-  font: inherit;
-  font-size: 13px;
-  line-height: 18px;
-  outline: none;
-}
-.fh-set-input::placeholder { color: var(--dsw-alias-label-secondary); opacity: 0.75; }
-.fh-set-input:hover:not(:disabled) {
-  border-color: color-mix(in srgb, var(--dsw-alias-label-primary) 26%, transparent);
-}
-.fh-set-input:focus-visible {
-  border-color: color-mix(in srgb, var(--fh-set-accent) 60%, transparent);
-}
-.fh-set-input:disabled { opacity: 0.5; cursor: default; }
-
-/* ---- \u4E0B\u62C9\u9009\u62E9\uFF08\u4E0E\u8F93\u5165\u6846\u540C\u9AD8\u540C\u5706\u89D2\uFF0C\u4FDD\u7559\u539F\u751F\u7BAD\u5934\uFF09 ---- */
-.fh-set-select {
-  width: 190px;
-  max-width: 100%;
-  height: 32px;
-  padding: 0 8px;
-  border-radius: 10px;
-  border: 1px solid color-mix(in srgb, var(--dsw-alias-label-primary) 16%, transparent);
-  background: var(--dsw-alias-bg-layer-1);
-  color: var(--dsw-alias-label-primary);
-  font: inherit;
-  font-size: 13px;
-  line-height: 18px;
-  cursor: pointer;
-}
-.fh-set-select:hover:not(:disabled) {
-  border-color: color-mix(in srgb, var(--dsw-alias-label-primary) 26%, transparent);
-}
-.fh-set-select:focus-visible {
-  border-color: color-mix(in srgb, var(--fh-set-accent) 60%, transparent);
-  outline: none;
-}
-
 /* ---- \u6ED1\u6746 ---- */
 .fh-set-slider { display: inline-flex; align-items: center; gap: 10px; }
 .fh-set-range {
@@ -8196,14 +7328,14 @@ var styles7 = `
 `;
 
 // client/src/features/settings/locale.ts
-var zh8 = {
+var zh7 = {
   title: "\u529F\u80FD\u96C6",
   subtitle: "\u4FA7\u8FB9\u680F\u3001\u8F93\u5165\u6846\u4E0E\u4EFB\u52A1\u63D0\u9192\u7684\u504F\u597D\u90FD\u96C6\u4E2D\u5728\u8FD9\u91CC\uFF0C\u6539\u5B8C\u7ACB\u5373\u751F\u6548\u3002",
   count: "{n} \u9879\u529F\u80FD",
   "tabs.label": "\u529F\u80FD\u5206\u7EC4",
   "saved.auto": "\u6539\u52A8\u5373\u65F6\u751F\u6548\uFF0C\u65E0\u9700\u4FDD\u5B58"
 };
-var en8 = {
+var en7 = {
   title: "Feature hub",
   subtitle: "Preferences for the sidebar, composer, and task reminders \u2014 changes apply immediately.",
   count: "{n} features",
@@ -8212,7 +7344,7 @@ var en8 = {
 };
 
 // client/src/features/settings/index.ts
-var { useRef: useRef5, useState: useState12 } = React;
+var { useRef: useRef4, useState: useState11 } = React;
 var SETTINGS_NS = "feature-hub.settings";
 var ACTIVE_TAB_KEY = "dsh-feature-hub.settings.active-tab";
 function readActiveTab() {
@@ -8239,19 +7371,22 @@ function FeatureHubSettingsIcon(props) {
       viewBox: "0 0 24 24",
       "aria-hidden": true,
       focusable: false,
-      fill: "none"
+      fill: "none",
+      stroke: "currentColor",
+      "stroke-width": 1.8,
+      "stroke-linecap": "round",
+      "stroke-linejoin": "round"
     },
-    h("rect", { x: 3, y: 3, width: 8.2, height: 8.2, rx: 2.4, fill: "var(--fh-tone-gold)" }),
-    h("rect", { x: 12.8, y: 3, width: 8.2, height: 8.2, rx: 2.4, fill: "var(--fh-tone-red)" }),
-    h("rect", { x: 3, y: 12.8, width: 8.2, height: 8.2, rx: 2.4, fill: "var(--fh-tone-green)" }),
-    h("rect", { x: 12.8, y: 12.8, width: 8.2, height: 8.2, rx: 2.4, fill: "var(--fh-tone-blue)" })
+    h("path", { d: "M12 3.4 20.4 7.6 12 11.8 3.6 7.6 12 3.4Z" }),
+    h("path", { d: "m3.6 12.1 8.4 4.2 8.4-4.2" }),
+    h("path", { d: "m3.6 16.3 8.4 4.2 8.4-4.2", opacity: 0.55 })
   );
 }
 function FeatureHubSettings(props) {
   const { t, panels } = props;
   const ordered = (panels ?? []).filter((panel) => panel !== void 0 && panel !== null).slice().sort((left, right) => (left.order || 0) - (right.order || 0));
-  const [activeId, setActiveId] = useState12(readActiveTab);
-  const tabRefs = useRef5([]);
+  const [activeId, setActiveId] = useState11(readActiveTab);
+  const tabRefs = useRef4([]);
   const showTabs = ordered.length > 1;
   const activePanel = ordered.find((panel) => panel.id === activeId) ?? ordered[0];
   const selectTab = (id) => {
@@ -8370,8 +7505,8 @@ function FeatureHubSettings(props) {
 var featureHubSettings = {
   id: "feature-hub",
   order: 60,
-  locale: { ns: SETTINGS_NS, dicts: { zh: zh8, en: en8 } },
-  styles: styles7,
+  locale: { ns: SETTINGS_NS, dicts: { zh: zh7, en: en7 } },
+  styles: styles6,
   component: FeatureHubSettings,
   icon: FeatureHubSettingsIcon
 };
@@ -8397,8 +7532,7 @@ var SETTINGS = [
   recentTasksSettings,
   compactContextSettings,
   composerResizeSettings,
-  taskNotifySettings,
-  retryGuardSettings
+  taskNotifySettings
 ];
 function enabledOf(list) {
   return list.filter((item) => item !== void 0 && item !== null && item.enabled !== false);
